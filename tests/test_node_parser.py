@@ -938,6 +938,49 @@ P"Signal"T["Type_T"][4]
         self.assertEqual(grand_child_element.name, "Blue")
         self.assertEqual(grand_child_element.type_code, apx_base.TypeCode.UINT8)
 
+    def test_parse_with_trailing_empty_lines(self):
+        apx_text = 'APX/1.3\nN"TestNode"\nR"Port"C\n\n\n'
+        parser = NodeParser()
+        node = parser.loads(apx_text)
+        self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
+        self.assertEqual(node.name, "TestNode")
+        self.assertEqual(len(node.require_ports), 1)
+
+    def test_parse_with_blank_lines_and_comments(self):
+        apx_text = """
+# License header
+# Author: Test
+
+APX/1.3
+
+N"TestNode"
+
+# Type definition section
+T"VehicleSpeed_T"S
+
+# Port definition section
+R"VehicleSpeed"T["VehicleSpeed_T"]:=0
+P"EngineSpeed"S:=0 # Trailing comment on port
+""" + "   \n"
+        parser = NodeParser()
+        node = parser.loads(apx_text)
+        self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
+        self.assertEqual(node.name, "TestNode")
+        self.assertEqual(len(node.data_types), 1)
+        self.assertEqual(len(node.require_ports), 1)
+        self.assertEqual(len(node.provide_ports), 1)
+        self.assertEqual(node.line_number, 7)
+        self.assertEqual(node.data_types[0].line_number, 10)
+        self.assertEqual(node.require_ports[0].line_number, 13)
+        self.assertEqual(node.provide_ports[0].line_number, 14)
+
+    def test_parse_error_line_number_with_blank_lines(self):
+        apx_text = "APX/1.3\n\n# comment\n\nN\"TestNode\"\n\nINVALID_SYNTAX\n"
+        parser = NodeParser()
+        with self.assertRaises(apx_exception.ParseError) as ctx:
+            parser.loads(apx_text)
+        self.assertEqual(ctx.exception.line_number, 7)
+
 
 if __name__ == '__main__':
     unittest.main()

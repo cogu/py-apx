@@ -59,7 +59,10 @@ class NodeParser:
         result = apx_base.Result.NO_ERROR
         for line in apx_text.splitlines():
             self.state.line_number += 1
-            result = self._parse_line(strip_comment(line))
+            processed_line = strip_comment(line).strip()
+            if not processed_line:
+                continue
+            result = self._parse_line(processed_line)
             if result != apx_base.Result.NO_ERROR:
                 self.result = result
                 raise ParseError(

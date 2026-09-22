@@ -1,5 +1,6 @@
 import os
 import sys
+from typing import Any, Dict
 
 # Add source directory to sys.path
 sys.path.insert(0, os.path.abspath('../src'))
@@ -48,8 +49,7 @@ intersphinx_mapping = {
     'python': ('https://docs.python.org/3', None),
 }
 
-templates_path = ['_templates']
-exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
+exclude_patterns = ['_build']
 
 # -- Options for HTML output -------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
@@ -61,4 +61,8 @@ source_suffix = {
     '.txt': 'markdown',
     '.md': 'markdown',
 }
+
+
+html_js_files = []
+html_context: Dict[str, Any] = {}
 
