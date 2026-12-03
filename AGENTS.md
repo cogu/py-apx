@@ -1,0 +1,68 @@
+# py-apx project
+
+py-apx is the Python implementation of APX (Autosar Port eXchange), a lightweight, low-latency streaming IPC and network middleware for automotive signals and embedded systems.
+
+## Normative APX Specifications (`../apx`)
+
+The official APX documentation and normative specification repository (`apx`) is checked out as a sibling directory at `../apx` relative to the `py-apx` workspace root:
+
+Use the sibling checkout to read the specification source. When linking to APX from `py-apx` documentation, use the published [APX Documentation](https://apx.readthedocs.io/en/latest/) URLs instead of relative paths into `../apx`. For example, link to [RemoteFile v1.1 (Unreleased)](https://apx.readthedocs.io/en/latest/specifications/protocols/remotefile1_1.html), adding a section anchor when referring to a specific rule.
+
+* **Specification Index**: `../apx/specifications/specifications.md`
+* **Interface Definition Language (IDL)**: `../apx/specifications/idl/`
+  * `idl.md` (Overview)
+  * `apx_idl_12.md` (APX IDL v1.2)
+  * `apx_idl_13.md` (APX IDL v1.3)
+* **Virtual Machine & Serialization**: `../apx/specifications/vm/`
+  * `vm.md` (Overview)
+  * `vm2_0.md` (APX VM v2.0)
+  * `vm2_1.md` (APX VM v2.1)
+  * `serialization_rules.md` (Binary layout & padding rules)
+* **Wire & Transport Protocols**: `../apx/specifications/protocols/`
+  * `protocols.md` (Overview)
+  * `numheader.md` (NumHeader16 / NumHeader32 framing)
+  * `remotefile1_0.md` (RemoteFile v1.0)
+  * `remotefile1_1.md` (RemoteFile v1.1, including signed files, NACK, and `FileStream`)
+
+## Reference implementations
+
+`c-apx` is the C reference implementation of APX and is checked out as a sibling repo at `../c-apx`.
+It implements the soon to be released v0.4.0 version which has support for Remotefile v1.1 and APX IDL v1.3
+
+There is an old version of `py-apx` which implements RemoteFile v1.0 and APX IDL v1.2 which can also be used
+as reference. It's checked out at `../../maintain/py-apx-0.4`.
+
+
+## Test and verification
+
+Use the virtual environment in .venv for running unit test and flake8 check.
+
+Running unit tests:
+
+```bash
+python -m unittest discover -v tests "test_*.py"
+```
+
+Checking changes with flake:
+
+```bash
+flake8 --max-line-length=120 --extend-ignore=D107,D200,D205,D400,D401 src
+flake8 --max-line-length=120 --extend-ignore=D101,D102,D107,D200,D205,D400,D401,E402 tests
+flake8 --max-line-length=120 --extend-ignore=D107,D200,D205,D400,D401 examples
+flake8 --max-line-length=120 --extend-ignore=D107,D200,D205,D400,D401 dev_utils
+```
+
+Running pylint:
+
+```bash
+pylint src
+```
+
+
+Validating examples:
+
+```bash
+./validate_examples.sh
+```
+
+
