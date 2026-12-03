@@ -2,6 +2,58 @@
 
 py-apx is the Python implementation of APX (Autosar Port eXchange), a lightweight, low-latency streaming IPC and network middleware for automotive signals and embedded systems.
 
+## Package Structure (`src/apx`)
+
+Target package layout for `py-apx` `v0.5.0` (dependency order: `numheader` -> `remotefile` -> `runtime` -> `client`, with `transport` plugged in at the edges):
+
+```text
+src/apx/
+├── __init__.py              # Public API re-exports (Client, Node, RequirePort, ProvidePort, DataType, Writer, ...)
+├── base.py                  # Shared enums/constants (Result, TypeCode, ...) and convenience constructors
+├── client.py                # High-level Client API (planned)
+├── exception.py             # APX exceptions
+├── model.py                 # Semantic IDL model (Node, DataType, Port, DataElement, ...)
+├── numheader.py             # NumHeader16 / NumHeader32 wire framing
+├── writer.py                # APX IDL text writer
+│
+├── parser/                  # IDL parsers and v1.2 migration/upgrade helpers
+│   ├── __init__.py
+│   ├── attribute.py
+│   ├── base.py
+│   ├── node.py
+│   ├── signature.py
+│   └── upgrade.py           # APX/1.2 detection and upgrade helper (planned)
+│
+├── vm/                      # Bytecode compiler, program, serializer/deserializer, and VM
+│   ├── __init__.py
+│   ├── base.py
+│   ├── compiler.py
+│   ├── deserializer.py
+│   ├── machine.py
+│   ├── program.py
+│   └── serializer.py
+│
+├── remotefile/              # RemoteFile v1.1 wire protocol & virtual file manager (planned)
+│   ├── __init__.py
+│   ├── protocol.py          # Greeting, AddressHeader, commands (Publish/Open/Close/Revoke/Ack/Nack), FileInfo
+│   ├── file.py              # File
+│   ├── file_map.py          # FileMap (memory map & address lookup)
+│   └── file_manager.py      # Decoupled FileManager state machine
+│
+├── runtime/                 # Live node/port state bound to virtual files (planned)
+│   ├── __init__.py
+│   ├── byte_port_map.py     # BytePortMap
+│   ├── node_data.py         # NodeData (.out/.in/.apx + .cout/.cin buffers & VM pack/unpack)
+│   ├── node_instance.py     # NodeInstance & PortInstance
+│   └── node_manager.py      # NodeManager
+│
+└── transport/               # Connections & threaded socket I/O + auto-reconnect (planned)
+    ├── __init__.py
+    ├── base.py              # Abstract Connection interface
+    ├── test_connection.py   # In-memory TestConnection for deterministic unit tests
+    └── socket.py            # Threaded TCP & UNIX socket connections + auto-reconnect
+```
+
 ## Normative APX Specifications (`../apx`)
 
 The official APX documentation and normative specification repository (`apx`) is checked out as a sibling directory at `../apx` relative to the `py-apx` workspace root:
