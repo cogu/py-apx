@@ -8,7 +8,7 @@ import unittest
 import struct
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../src')))
 import apx.base as apx_base # noqa E402
-from apx.data import Deserializer # noqa E402
+from apx.vm import Deserializer  # noqa E402
 
 
 class TestDeserializerUInt8(unittest.TestCase):

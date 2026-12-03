@@ -1,7 +1,7 @@
 Virtual Machine (``apx.vm``)
 ==============================
 
-The ``apx.vm`` package provides a bytecode compiler, virtual machine executor, and program encoder/decoder for APX VM bytecodes.
+The ``apx.vm`` package provides a bytecode compiler, virtual machine executor, binary serializer/deserializer, and program encoder/decoder for APX VM bytecodes.
 
 Compiler
 --------
@@ -14,6 +14,25 @@ Virtual Machine
 ---------------
 
 .. autoclass:: apx.vm.machine.VirtualMachine
+   :members:
+   :show-inheritance:
+
+Serializer & Deserializer
+-------------------------
+
+.. autoclass:: apx.vm.serializer.Serializer
+   :members:
+   :show-inheritance:
+
+.. autoclass:: apx.vm.serializer.WriteBuffer
+   :members:
+   :show-inheritance:
+
+.. autoclass:: apx.vm.deserializer.Deserializer
+   :members:
+   :show-inheritance:
+
+.. autoclass:: apx.vm.deserializer.ReadBuffer
    :members:
    :show-inheritance:
 

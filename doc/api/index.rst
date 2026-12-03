@@ -9,7 +9,6 @@ This section documents the Python API for **py-apx**.
    core
    model
    parser
-   data
    vm
    exceptions
    numheader

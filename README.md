@@ -87,13 +87,9 @@ Semantic data model representing parsed APX nodes, ports, data elements, computa
 
 Parser subsystem for APX type signatures, port attributes, and complete APX text specifications.
 
-### `apx.data`
-
-Direct binary serialization and deserialization engine for packing and unpacking APX data packets.
-
 ### `apx.vm`
 
-Virtual machine bytecode compiler and execution engine for fast data packing/unpacking programs.
+Virtual machine bytecode compiler, binary serializer/deserializer, and execution engine for fast data packing/unpacking programs.
 
 ### `apx.numheader`
 

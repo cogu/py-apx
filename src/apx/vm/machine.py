@@ -6,8 +6,8 @@ from typing import Any
 import apx.base as apx_base
 import apx.vm.base as apx_vm_base
 from apx.vm.program import Decoder
-from apx.data.serializer import Serializer
-from apx.data.deserializer import Deserializer
+from apx.vm.serializer import Serializer
+from apx.vm.deserializer import Deserializer
 
 
 PACK_DISPATCH = {
