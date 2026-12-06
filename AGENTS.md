@@ -10,11 +10,11 @@ Target package layout for `py-apx` `v0.5.0` (dependency order: `numheader` -> `r
 src/apx/
 ├── __init__.py              # Public API re-exports (Client, Node, RequirePort, ProvidePort, DataType, Writer, ...)
 ├── base.py                  # Shared enums/constants (Result, TypeCode, ...) and convenience constructors
-├── client.py                # High-level Client API (planned)
+├── client.py                # High-level Client API with O(1) port-ID callback dispatch
 ├── exception.py             # APX exceptions
 ├── model.py                 # Semantic IDL model (Node, DataType, Port, DataElement, ...)
 ├── numheader.py             # NumHeader16 / NumHeader32 wire framing
-├── writer.py                # APX IDL text writer
+├── writer.py                # APX IDL text writer & v1.2 file/text upgrade helpers
 │
 ├── parser/                  # IDL parsers and v1.2 migration/upgrade helpers
 │   ├── __init__.py
@@ -22,7 +22,7 @@ src/apx/
 │   ├── base.py
 │   ├── node.py
 │   ├── signature.py
-│   └── upgrade.py           # APX/1.2 detection and upgrade helper (planned)
+│   └── upgrade.py           # APX/1.2 detection and upgrade helper
 │
 ├── vm/                      # Bytecode compiler, program, serializer/deserializer, and VM
 │   ├── __init__.py
@@ -33,21 +33,21 @@ src/apx/
 │   ├── program.py
 │   └── serializer.py
 │
-├── remotefile/              # RemoteFile v1.1 wire protocol & virtual file manager (planned)
+├── remotefile/              # RemoteFile v1.1 wire protocol & virtual file manager
 │   ├── __init__.py
 │   ├── protocol.py          # Greeting, AddressHeader, commands (Publish/Open/Close/Revoke/Ack/Nack), FileInfo
 │   ├── file.py              # File
 │   ├── file_map.py          # FileMap (memory map & address lookup)
 │   └── file_manager.py      # Decoupled FileManager state machine
 │
-├── runtime/                 # Live node/port state bound to virtual files (planned)
+├── runtime/                 # Live node/port state bound to virtual files
 │   ├── __init__.py
 │   ├── byte_port_map.py     # BytePortMap
 │   ├── node_data.py         # NodeData (.out/.in/.apx + .cout/.cin buffers & VM pack/unpack)
 │   ├── node_instance.py     # NodeInstance & PortInstance
 │   └── node_manager.py      # NodeManager
 │
-└── transport/               # Connections & threaded socket I/O + auto-reconnect (planned)
+└── transport/               # Connections & threaded socket I/O + auto-reconnect
     ├── __init__.py
     ├── base.py              # Abstract Connection interface
     ├── test_connection.py   # In-memory TestConnection for deterministic unit tests

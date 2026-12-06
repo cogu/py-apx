@@ -36,3 +36,16 @@ Base Parser & Helpers
 .. autofunction:: apx.parser.base.split_type_declaration
 
 .. autofunction:: apx.parser.base.strip_comment
+
+APX/1.2 Upgrade Helpers
+-----------------------
+
+.. autoclass:: apx.parser.upgrade.UpgradeIssue
+   :members:
+
+.. autoclass:: apx.parser.upgrade.UpgradeReport
+   :members:
+
+.. autofunction:: apx.parser.upgrade.upgrade_v12_node
+
+.. autofunction:: apx.parser.node.inspect_v12_text

@@ -117,15 +117,15 @@ Keep the client and wire protocol strictly `APX/1.3`, while helping users smooth
 * [x] **Unit Tests (`unittest`)**:
   * Cover pure-ASCII v1.2 upgrades, non-ASCII UTF-8 `a` -> `A` detection/conversion, `u`/`U` detection, warning output, and silent auto-upgrade mode.
 
-## 7. Automated `pytest` Integration Test Suite & Examples
+## 7. Automated `pytest` Integration Test Suite & Examples (Completed)
 
 Add end-to-end client/server integration tests and user-facing examples:
 
-* [ ] **Test Tooling Setup**:
+* [x] **Test Tooling Setup**:
   * Add `pytest` to `dev` optional dependencies in `pyproject.toml` while keeping existing `unittest` suites intact.
-* [ ] **Mock APX Server & Integration Tests (`pytest`)**:
+* [x] **Mock APX Server & Integration Tests (`pytest`)**:
   * Implement an automated `pytest` integration suite that starts/stops `py-apx` clients connected over TCP and UNIX sockets to an in-process mock APX server.
   * Cover multi-client signal routing, `.cin`/`.cout` connection count updates on peer join/leave, rapid updates, server-restart disconnect handling (no hang), and automatic reconnect + node re-publication.
   * Support optionally running the same integration scenarios against a real `apx-server` binary (e.g. from `../c-apx`) when available.
-* [ ] **Examples & Documentation**:
+* [x] **Examples & Documentation**:
   * Add a runnable `simple_client` example (mirroring `c-apx`'s `VehicleSpeed` -> `IsVehicleMoving` example) and update `docs/` API pages and `docs/examples/` (verified via `./validate_examples.sh`).

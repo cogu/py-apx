@@ -122,6 +122,7 @@ class NodeParser:
         Returns a finalized Node on success, or raises ParseError / VersionError on failure.
 
         When an ``APX/1.2`` document is encountered:
+
         - With ``auto_upgrade=False`` (default), prints a migration recommendation to
           ``warn_stream`` (default ``sys.stderr``) and raises ``VersionError``.
         - With ``auto_upgrade=True``, silently upgrades compatible ``APX/1.2`` nodes to
