@@ -17,5 +17,8 @@
 #sphinx-doc files
 /docs/_build/
 
+# Test caches
+.pytest_cache/
+
 #Agent helper files
 /*venv.cmd

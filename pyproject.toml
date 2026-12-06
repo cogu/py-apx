@@ -13,6 +13,7 @@ dev = [
     "build",
     "flake8",
     "pylint",
+    "pytest",
     "twine",
 ]
 docs = [
