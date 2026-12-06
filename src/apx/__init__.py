@@ -14,10 +14,14 @@ from apx import numheader
 from apx import model
 from apx import parser
 from apx import remotefile
+from apx import runtime
+from apx import transport
 from apx import vm
+from apx.client import Client
 from apx.writer import Writer
 
 __all__ = [
+    "Client",
     "Node",
     "RequirePort",
     "ProvidePort",
@@ -35,5 +39,7 @@ __all__ = [
     "parser",
     "numheader",
     "remotefile",
+    "runtime",
+    "transport",
     "vm",
 ]

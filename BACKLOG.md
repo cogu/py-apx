@@ -80,26 +80,26 @@ Wrap the decoupled protocol core with OS socket I/O and background worker thread
 * [x] **Unit Tests (`unittest`)**:
   * Verify framing over partial socket reads/writes, clean shutdown, disconnect propagation, and reconnect state reset / re-publication.
 
-## 5. High-Level `Client` API & Port-ID Callback Dispatch
+## 5. High-Level `Client` API & Port-ID Callback Dispatch (Completed)
 
 Expose a simple, approachable `Client` API suitable for both Python developers and embedded/automotive engineers:
 
-* [ ] **Core `Client` Lifecycle & Port Access**:
+* [x] **Core `Client` Lifecycle & Port Access**:
   * Familiar interface similar to `py-apx` `v0.4.x`: `Client(node=None)`, `attach_node()`, `create_node()`, `connect_tcp()`, `connect_unix()`, `disconnect()` / `stop()`, `is_connected`, `find()`, `read()`, `write()`, and `with apx.Client(...) as client:`.
   * Expose optional auto-reconnect arguments on `connect_tcp()` and `connect_unix()` (`reconnect`, `reconnect_interval`, `max_reconnect_delay`, `max_reconnect_attempts`).
   * Ensure server disconnects are always propagated cleanly (triggering `on_disconnected` and unblocking waiting calls rather than leaving scripts hanging).
   * Accept port names (`str`), port objects/instances, or integer port IDs in `read()` / `write()`.
-* [ ] **Per-Port Callback Dispatch (No ABC Boilerplate)**:
+* [x] **Per-Port Callback Dispatch (No ABC Boilerplate)**:
   * Allow users to register dedicated callbacks per require port without subclassing `abc.ABCMeta` or writing `if/elif` chains on `port.name`:
     * Bulk 1-to-1 mapping via `dict[str, Callable]` (e.g. `client.set_port_callbacks({"VehicleSpeed": on_vehicle_speed, ...})`).
     * Single-port registration / decorator (e.g. `client.on_port("VehicleSpeed", on_vehicle_speed)`).
   * Internally resolve port names to integer port IDs at registration/attach time and dispatch via an ID-indexed table (O(1), avoiding per-message string comparisons).
   * Also support an optional catch-all `on_data` callback and connection lifecycle callbacks (`on_connected`, `on_disconnected`, `on_error`).
-* [ ] **Port Connection Count API (`.cin` / `.cout`)**:
+* [x] **Port Connection Count API (`.cin` / `.cout`)**:
   * Query helpers: `get_port_count(port)` and `is_port_connected(port)`.
   * Per-port (dict / `on_port_count`) and global callbacks for connection count changes.
   * Blocking helper `wait_for_port(port, timeout=...)` for scripts waiting for a remote peer before reading/writing.
-* [ ] **Unit Tests (`unittest`)**:
+* [x] **Unit Tests (`unittest`)**:
   * Test `Client` end-to-end over `TestConnection` (port read/write, dict-based port-ID callback dispatch, `.cin`/`.cout` queries/callbacks/`wait_for_port`, error/disconnect handling).
 
 ## 6. APX IDL v1.2 Detection & Upgrade Helper (Parser / Tooling)
