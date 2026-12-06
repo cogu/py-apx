@@ -1,4 +1,21 @@
 """RemoteFile v1.1 protocol package."""
+from apx.remotefile.file import ApxFileType, File, infer_apx_file_type
+from apx.remotefile.file_manager import (
+    DEFAULT_MAX_CHUNK_SIZE,
+    DEFAULT_MAX_RECEIVE_SIZE,
+    FileManager,
+)
+from apx.remotefile.file_map import (
+    DEFINITION_ADDRESS_ALIGNMENT,
+    DEFINITION_ADDRESS_START,
+    PORT_COUNT_ADDRESS_ALIGNMENT,
+    PORT_COUNT_ADDRESS_START,
+    PORT_DATA_ADDRESS_ALIGNMENT,
+    PORT_DATA_ADDRESS_START,
+    USER_DEFINED_ADDRESS_ALIGNMENT,
+    USER_DEFINED_ADDRESS_START,
+    FileMap,
+)
 from apx.remotefile.protocol import (
     CMD_AREA_END_ADDRESS,
     CMD_AREA_SIZE,
@@ -52,6 +69,21 @@ from apx.remotefile.protocol import (
 )
 
 __all__ = [
+    "ApxFileType",
+    "DEFAULT_MAX_CHUNK_SIZE",
+    "DEFAULT_MAX_RECEIVE_SIZE",
+    "DEFINITION_ADDRESS_ALIGNMENT",
+    "DEFINITION_ADDRESS_START",
+    "PORT_COUNT_ADDRESS_ALIGNMENT",
+    "PORT_COUNT_ADDRESS_START",
+    "PORT_DATA_ADDRESS_ALIGNMENT",
+    "PORT_DATA_ADDRESS_START",
+    "USER_DEFINED_ADDRESS_ALIGNMENT",
+    "USER_DEFINED_ADDRESS_START",
+    "File",
+    "FileManager",
+    "FileMap",
+    "infer_apx_file_type",
     "CMD_AREA_END_ADDRESS",
     "CMD_AREA_SIZE",
     "CMD_AREA_START_ADDRESS",

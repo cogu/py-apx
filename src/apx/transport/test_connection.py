@@ -1,0 +1,158 @@
+"""In-memory deterministic transport connection for unit testing."""
+from __future__ import annotations
+
+from typing import Callable
+
+from apx.remotefile.file_manager import FileManager
+from apx.remotefile.protocol import (
+    CMD_AREA_START_ADDRESS,
+    AddressHeader,
+    Command,
+    Greeting,
+    decode_command,
+    decode_data_message,
+    decode_frame,
+    encode_command_message,
+    encode_message,
+)
+from apx.transport.base import Connection
+
+
+class TestConnection(Connection):
+    """In-memory Connection that records transmitted wire bytes and feeds incoming bytes directly."""
+
+    def __init__(self, header_size: int = 32) -> None:
+        if header_size not in (16, 32):
+            raise ValueError(f"unsupported header_size: {header_size} (expected 16 or 32)")
+        self._header_size = header_size
+        self._connected = True
+        self._tx_buffer = bytearray()
+        self._receive_handler: Callable[[bytes], None] | None = None
+        self._disconnect_handler: Callable[[], None] | None = None
+
+    @property
+    def is_connected(self) -> bool:
+        """Return True while the simulated connection is active."""
+        return self._connected
+
+    @property
+    def sent_bytes(self) -> bytes:
+        """Return a snapshot of all unconsumed outgoing bytes sent by the client."""
+        return bytes(self._tx_buffer)
+
+    def send(self, data: bytes) -> None:
+        """Record outgoing bytes from the client."""
+        if not self._connected:
+            raise ConnectionError("cannot send on a closed TestConnection")
+        self._tx_buffer.extend(data)
+
+    def set_receive_handler(self, handler: Callable[[bytes], None] | None) -> None:
+        """Register the handler that receives incoming wire bytes."""
+        self._receive_handler = handler
+
+    def set_disconnect_handler(self, handler: Callable[[], None] | None) -> None:
+        """Register the handler notified when the connection closes."""
+        self._disconnect_handler = handler
+
+    def attach_file_manager(self, file_manager: FileManager) -> None:
+        """Wire a FileManager directly to this TestConnection."""
+        file_manager.set_send_handler(self.send)
+        self.set_receive_handler(file_manager.feed)
+
+    def receive(self, data: bytes | bytearray) -> None:
+        """Push raw incoming wire bytes into the registered receive handler."""
+        if not self._connected:
+            raise ConnectionError("cannot receive on a closed TestConnection")
+        if self._receive_handler is not None:
+            self._receive_handler(bytes(data))
+
+    def receive_command(self, cmd: Command) -> None:
+        """Encode and deliver a RemoteFile control command as if sent by the server."""
+        self.receive(encode_command_message(cmd, header_size=self._header_size))
+
+    def receive_data(
+        self,
+        address: int,
+        payload: bytes | bytearray,
+        more_bit: bool = False,
+    ) -> None:
+        """Encode and deliver a RemoteFile binary data write as if sent by the server."""
+        self.receive(encode_message(address, payload, more_bit=more_bit, header_size=self._header_size))
+
+    def pop_sent_bytes(self) -> bytes:
+        """Return and clear all currently buffered outgoing raw bytes."""
+        data = bytes(self._tx_buffer)
+        self._tx_buffer.clear()
+        return data
+
+    def pop_sent_frames(self) -> list[bytes]:
+        """Extract and remove all complete NumHeader-framed payloads sent by the client."""
+        frames: list[bytes] = []
+        offset = 0
+        end = len(self._tx_buffer)
+        while offset < end:
+            consumed, payload = decode_frame(
+                self._tx_buffer,
+                offset=offset,
+                end=end,
+                header_size=self._header_size,
+            )
+            if consumed == 0 or payload is None:
+                break
+            offset += consumed
+            frames.append(payload)
+        if offset > 0:
+            del self._tx_buffer[:offset]
+        return frames
+
+    def pop_sent_greeting(self) -> Greeting:
+        """Extract and decode the next sent frame as an RMFP/1.1 Greeting."""
+        payload = self.pop_next_frame()
+        if payload is None:
+            raise AssertionError("no sent frames available")
+        return Greeting.decode(payload)
+
+    def pop_next_frame(self) -> bytes | None:
+        """Extract and remove a single NumHeader-framed payload, or None if none complete."""
+        consumed, payload = decode_frame(self._tx_buffer, offset=0, end=len(self._tx_buffer),
+                                         header_size=self._header_size)
+        if consumed == 0 or payload is None:
+            return None
+        del self._tx_buffer[:consumed]
+        return payload
+
+    def pop_next_message(self) -> tuple[AddressHeader, bytes] | None:
+        """Extract and decode the next binary RemoteFile message ``(AddressHeader, body)``."""
+        payload = self.pop_next_frame()
+        if payload is None:
+            return None
+        return decode_data_message(payload)
+
+    def pop_next_command(self) -> Command | None:
+        """Extract and decode the next sent control-area command."""
+        msg = self.pop_next_message()
+        if msg is None:
+            return None
+        addr_header, body = msg
+        if addr_header.address != CMD_AREA_START_ADDRESS:
+            raise ValueError(
+                f"expected control-area message at 0x{CMD_AREA_START_ADDRESS:X}, "
+                f"got 0x{addr_header.address:X}"
+            )
+        return decode_command(body)
+
+    def reconnect(self) -> None:
+        """Mark the simulated connection open again for reconnect tests."""
+        self._connected = True
+        self._tx_buffer.clear()
+
+    def simulate_disconnect(self) -> None:
+        """Simulate a remote disconnect and invoke the disconnect handler."""
+        if self._connected:
+            self._connected = False
+            if self._disconnect_handler is not None:
+                self._disconnect_handler()
+
+    def close(self) -> None:
+        """Close the simulated connection."""
+        self.simulate_disconnect()

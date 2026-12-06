@@ -27,19 +27,19 @@ Implement the wire-level encoders, decoders, and constants defined in [RemoteFil
 * [x] **Unit Tests (`unittest`)**:
   * Round-trip and edge-case tests for greetings, address headers, flags, and all control commands.
 
-## 2. File & FileManager Layer
+## 2. File & FileManager Layer (Completed)
 
 Build the virtual file abstraction and protocol state machine decoupled from OS sockets:
 
-* [ ] **`File` & `FileMap`**:
+* [x] **`File` & `FileMap`**:
   * Represent local and remote virtual files with open/closed state, address, size, and read/write notification hooks.
   * Address-range allocation and fast lookup (`FileMap`) respecting the [Node Virtual Files](https://apx.readthedocs.io/en/latest/design/files.html) memory map (`.out`/`.in`, `.apx`, and Port Count Area `0x08000000` for `.cout`/`.cin`).
-* [ ] **Decoupled `FileManager`**:
+* [x] **Decoupled `FileManager`**:
   * Manage local file publication/revocation and remote file discovery/opening/closing.
   * Handle outgoing message framing and fragmentation (`MORE_BIT = 1` chunks followed by final `MORE_BIT = 0` packet).
   * Handle incoming message reassembly and dispatch to the owning `File` or command handler.
   * Surface protocol errors (`NACK`) to the client layer cleanly.
-* [ ] **In-Memory `TestConnection` & Unit Tests (`unittest`)**:
+* [x] **In-Memory `TestConnection` & Unit Tests (`unittest`)**:
   * Provide a loopback/in-memory connection for feeding raw wire bytes directly into `FileManager` and inspecting transmitted frames deterministically.
   * Verify handshake, file publish/open/write/close/revoke sequences, multi-fragment transfers, and `NACK` handling.
 
