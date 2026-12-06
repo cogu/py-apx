@@ -21,6 +21,8 @@ from apx.transport.base import Connection
 class TestConnection(Connection):
     """In-memory Connection that records transmitted wire bytes and feeds incoming bytes directly."""
 
+    __test__ = False
+
     def __init__(self, header_size: int = 32) -> None:
         if header_size not in (16, 32):
             raise ValueError(f"unsupported header_size: {header_size} (expected 16 or 32)")
