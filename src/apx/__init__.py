@@ -13,6 +13,7 @@ from apx.exception import (
 from apx import numheader
 from apx import model
 from apx import parser
+from apx import remotefile
 from apx import vm
 from apx.writer import Writer
 
@@ -33,5 +34,6 @@ __all__ = [
     "model",
     "parser",
     "numheader",
+    "remotefile",
     "vm",
 ]

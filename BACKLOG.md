@@ -11,20 +11,20 @@ Planned features and implementation roadmap for `py-apx` `v0.5.0`, listed in dep
 
 ---
 
-## 1. RemoteFile v1.1 Wire Protocol (`apx.remotefile`)
+## 1. RemoteFile v1.1 Wire Protocol (`apx.remotefile`) (Completed)
 
 Implement the wire-level encoders, decoders, and constants defined in [RemoteFile v1.1](https://apx.readthedocs.io/en/latest/specifications/protocols/remotefile1_1.html) (on top of existing `apx.numheader` framing):
 
-* [ ] **Greeting Handshake**:
-  * Parse and serialize `RMFP/1.1` greeting headers (`NumHeader-Format`, etc.).
-* [ ] **Address Headers & Binary Data Messages**:
+* [x] **Greeting Handshake**:
+  * Parse and serialize `RMFP/1.1` greeting headers (`Message-Size` / `NumHeader-Format`).
+* [x] **Address Headers & Binary Data Messages**:
   * Encode and decode compact (16-bit) and extended (32-bit) address headers, including `HIGH_ADDR_BIT` and `MORE_BIT` fragmentation flags.
   * Handle control-command address space (`CMD_START_ADDR` / `0x3FFFFC00`).
-* [ ] **Control Commands**:
-  * `Acknowledge` (`RMF_CMD_ACK`) and `Nack` (`RMF_CMD_NACK`, with error code and optional resource name).
+* [x] **Control Commands**:
+  * `AcceptHeader` (`RMF_CMD_ACCEPT_HEADER`), `Acknowledge` (`RMF_CMD_ACK`), and `Nack` (`RMF_CMD_NACK`, with error code and optional resource name).
   * `FilePublish` (`RMF_CMD_PUBLISH_FILE`), `FileRevoke` (`RMF_CMD_REVOKE_FILE`), `FileOpen` (`RMF_CMD_OPEN_FILE`), and `FileClose` (`RMF_CMD_CLOSE_FILE`).
   * `FileInfo` metadata structure (address, size, file type, digest type/data, name).
-* [ ] **Unit Tests (`unittest`)**:
+* [x] **Unit Tests (`unittest`)**:
   * Round-trip and edge-case tests for greetings, address headers, flags, and all control commands.
 
 ## 2. File & FileManager Layer
