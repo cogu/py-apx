@@ -166,14 +166,14 @@ diagram support, and automatic rebuilding for HTML documentation.
 Build the HTML documentation once:
 
 ```bash
-python -m sphinx -b html doc doc/_build/html
+python -m sphinx -b html docs docs/_build/html
 ```
 
 To rebuild automatically when documentation files change and preview the site
 with live reload, run:
 
 ```bash
-sphinx-autobuild doc doc/_build/html
+sphinx-autobuild docs docs/_build/html
 ```
 
 The preview server is available at <http://127.0.0.1:8000> by default. Stop it

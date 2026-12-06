@@ -15,7 +15,7 @@
 *.egg-info
 
 #sphinx-doc files
-/doc/_build/
+/docs/_build/
 
 #Agent helper files
 /*venv.cmd

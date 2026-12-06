@@ -128,4 +128,4 @@ Add end-to-end client/server integration tests and user-facing examples:
   * Cover multi-client signal routing, `.cin`/`.cout` connection count updates on peer join/leave, rapid updates, server-restart disconnect handling (no hang), and automatic reconnect + node re-publication.
   * Support optionally running the same integration scenarios against a real `apx-server` binary (e.g. from `../c-apx`) when available.
 * [ ] **Examples & Documentation**:
-  * Add a runnable `simple_client` example (mirroring `c-apx`'s `VehicleSpeed` -> `IsVehicleMoving` example) and update `doc/` API pages and `doc/examples/` (verified via `./validate_examples.sh`).
+  * Add a runnable `simple_client` example (mirroring `c-apx`'s `VehicleSpeed` -> `IsVehicleMoving` example) and update `docs/` API pages and `docs/examples/` (verified via `./validate_examples.sh`).

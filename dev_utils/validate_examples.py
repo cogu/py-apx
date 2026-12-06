@@ -2,7 +2,7 @@
 """
 Example Scripts Validator
 
-Discovers and executes all example scripts under doc/examples/ and examples/
+Discovers and executes all example scripts under docs/examples/ and examples/
 to verify they run successfully (exit code 0).
 """
 import argparse
@@ -75,7 +75,7 @@ def main():
 
     repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     search_dirs = [
-        os.path.join(repo_root, "doc", "examples"),
+        os.path.join(repo_root, "docs", "examples"),
         os.path.join(repo_root, "examples"),
     ]
 
