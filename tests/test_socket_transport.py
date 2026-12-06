@@ -123,6 +123,7 @@ class TestTcpConnection(unittest.TestCase):
 
         connected_ids: list[int] = []
         second_connect = threading.Event()
+        second_publish_seen = threading.Event()
         disconnect_count = 0
 
         fm = FileManager(header_size=32)
@@ -154,6 +155,8 @@ class TestTcpConnection(unittest.TestCase):
                     cmd = decode_command(body)
                     assert isinstance(cmd, PublishFileCmd)
                     server_seen_publishes.append(cmd.file_info.name)
+                    if session_id == 102:
+                        second_publish_seen.set()
                 finally:
                     # Drop session 101 immediately to trigger auto-reconnect; hold 102 briefly
                     if session_id == 102:
@@ -173,6 +176,7 @@ class TestTcpConnection(unittest.TestCase):
                 conn.connect()
 
                 self.assertTrue(second_connect.wait(timeout=3.0))
+                self.assertTrue(second_publish_seen.wait(timeout=3.0))
                 self.assertEqual(connected_ids, [101, 102])
                 self.assertGreaterEqual(disconnect_count, 1)
         finally:
