@@ -18,6 +18,10 @@ class Connection(ABC):
         """Transmit raw wire bytes to the remote peer."""
 
     @abstractmethod
+    def set_connect_handler(self, handler: Callable[[], None] | None) -> None:
+        """Register a callback invoked when the transport connects or reconnects."""
+
+    @abstractmethod
     def set_receive_handler(self, handler: Callable[[bytes], None] | None) -> None:
         """Register a callback invoked whenever raw bytes arrive from the peer."""
 

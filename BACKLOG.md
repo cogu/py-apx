@@ -63,21 +63,21 @@ Connect the existing APX IDL model, compiler, and VM to virtual files and runtim
 * [x] **Unit Tests (`unittest`)**:
   * Verify node compilation, init values, `.out`/`.in` packing/unpacking, and `.cin`/`.cout` decoding and change notifications.
 
-## 4. Socket Transports & Threaded Connection Layer
+## 4. Socket Transports & Threaded Connection Layer (Completed)
 
 Wrap the decoupled protocol core with OS socket I/O and background worker threads:
 
-* [ ] **Connection Interface**:
+* [x] **Connection Interface**:
   * Define a clean transport abstraction shared by real socket connections and `TestConnection`.
-* [ ] **TCP & UNIX Domain Socket Connections**:
+* [x] **TCP & UNIX Domain Socket Connections**:
   * Threaded TCP client connection (`connect_tcp(host, port, ...)` with optional `TCP_NODELAY` control).
   * Threaded UNIX domain socket client connection (`connect_unix(socket_path)` on POSIX platforms).
   * Thread-safe transmit queue / locking so user threads can call `read()`/`write()` safely while background I/O threads process incoming packets.
   * Graceful disconnect, server-initiated close detection (never silently swallowing disconnects), and clean thread teardown (including context-manager support).
-* [ ] **Optional Automatic Reconnect**:
+* [x] **Optional Automatic Reconnect**:
   * Configurable reconnect behavior on socket connections (e.g., `reconnect=False`, `reconnect_interval=1.0`, optional backoff / `max_reconnect_attempts`).
   * On disconnect with reconnect enabled: notify disconnect, reset remote file state and `.cin`/`.cout` connection counts to `0`, retry in the background (aborting immediately on explicit `disconnect()`/`stop()`), and automatically re-run the `RMFP/1.1` handshake and re-publish attached nodes once reconnected.
-* [ ] **Unit Tests (`unittest`)**:
+* [x] **Unit Tests (`unittest`)**:
   * Verify framing over partial socket reads/writes, clean shutdown, disconnect propagation, and reconnect state reset / re-publication.
 
 ## 5. High-Level `Client` API & Port-ID Callback Dispatch

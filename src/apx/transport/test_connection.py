@@ -27,6 +27,7 @@ class TestConnection(Connection):
         self._header_size = header_size
         self._connected = True
         self._tx_buffer = bytearray()
+        self._connect_handler: Callable[[], None] | None = None
         self._receive_handler: Callable[[bytes], None] | None = None
         self._disconnect_handler: Callable[[], None] | None = None
 
@@ -45,6 +46,10 @@ class TestConnection(Connection):
         if not self._connected:
             raise ConnectionError("cannot send on a closed TestConnection")
         self._tx_buffer.extend(data)
+
+    def set_connect_handler(self, handler: Callable[[], None] | None) -> None:
+        """Register the handler notified when the simulated connection connects or reconnects."""
+        self._connect_handler = handler
 
     def set_receive_handler(self, handler: Callable[[bytes], None] | None) -> None:
         """Register the handler that receives incoming wire bytes."""
@@ -145,6 +150,8 @@ class TestConnection(Connection):
         """Mark the simulated connection open again for reconnect tests."""
         self._connected = True
         self._tx_buffer.clear()
+        if self._connect_handler is not None:
+            self._connect_handler()
 
     def simulate_disconnect(self) -> None:
         """Simulate a remote disconnect and invoke the disconnect handler."""
