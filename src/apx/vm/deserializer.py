@@ -402,7 +402,8 @@ class Deserializer:
         Selects the buffer to read from
         """
         self.read_buffer = ReadBuffer(buffer)
-        self.state.buffer = self.read_buffer
+        self.stack.clear()
+        self.state = DeserializerState(buffer=self.read_buffer)
 
     def bytes_read(self) -> int:
         """

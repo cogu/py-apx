@@ -43,24 +43,24 @@ Build the virtual file abstraction and protocol state machine decoupled from OS 
   * Provide a loopback/in-memory connection for feeding raw wire bytes directly into `FileManager` and inspecting transmitted frames deterministically.
   * Verify handshake, file publish/open/write/close/revoke sequences, multi-fragment transfers, and `NACK` handling.
 
-## 3. Node Runtime & NodeManager (including `.cin` / `.cout` Port Counts)
+## 3. Node Runtime & NodeManager (including `.cin` / `.cout` Port Counts) (Completed)
 
 Connect the existing APX IDL model, compiler, and VM to virtual files and runtime state, following [Node Virtual Files](https://apx.readthedocs.io/en/latest/design/files.html) and [Session Lifecycle](https://apx.readthedocs.io/en/latest/design/session.html):
 
-* [ ] **`PortInstance` & `BytePortMap`**:
+* [x] **`PortInstance` & `BytePortMap`**:
   * Assign integer port IDs and byte offsets/sizes for provide and require ports.
   * Map incoming `.in` byte ranges (`offset`, `size`) directly to affected require-port IDs via `BytePortMap`.
-* [ ] **`NodeData`**:
+* [x] **`NodeData`**:
   * Manage raw byte buffers for provide port data (`.out`), require port data (`.in`), and serialized `APX/1.3` `.apx` definition bytes.
   * Manage port connection count buffers (`uint16_t` LE arrays) for provide ports (`.cout`) and require ports (`.cin`).
   * Compile and execute pack/unpack VM programs for reading and writing port values, initializing buffers from port init values.
-* [ ] **`NodeInstance` & `NodeManager`**:
+* [x] **`NodeInstance` & `NodeManager`**:
   * Manage the client-side file lifecycle for each attached node:
     * Publish local `<Node>.apx` (always `APX/1.3`) and `<Node>.out` (if provide ports exist).
     * Detect and open remote `<Node>.cout`, `<Node>.cin`, and `<Node>.in` files announced by the server.
   * Track per-port connection counts from `.cin` and `.cout` updates and notify listeners when counts change.
   * Support attaching one or more nodes through `NodeManager`.
-* [ ] **Unit Tests (`unittest`)**:
+* [x] **Unit Tests (`unittest`)**:
   * Verify node compilation, init values, `.out`/`.in` packing/unpacking, and `.cin`/`.cout` decoding and change notifications.
 
 ## 4. Socket Transports & Threaded Connection Layer

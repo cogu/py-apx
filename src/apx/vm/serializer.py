@@ -394,7 +394,8 @@ class Serializer:
         Selects the buffer to serialize to
         """
         self.write_buffer = WriteBuffer(buffer)
-        self.state.buffer = self.write_buffer
+        self.stack.clear()
+        self.state = SerializerState(buffer=self.write_buffer)
 
     def prepare_for_buffer_write(self) -> apx_base.Result:
         """
