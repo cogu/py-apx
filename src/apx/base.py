@@ -259,8 +259,20 @@ NO_VALUE_ERROR = Result.NO_VALUE_ERROR
 # They do not represent actual ports or data types, those are defined by the classes in the apx.model package.
 
 class Port:
-    """
-    APX Pseudo-port base class
+    """Lightweight base class for defining APX ports programmatically.
+
+    Use :class:`RequirePort` or :class:`ProvidePort` when constructing nodes
+    with :class:`Node`. This class holds the raw APX signature and attribute
+    strings before they are parsed into an :class:`apx.model.Node`.
+
+    Args:
+        port_type: Port direction (:attr:`PortType.REQUIRE` or
+            :attr:`PortType.PROVIDE`).
+        name: Port name (unique within its :class:`Node`).
+        data_signature: APX data signature string (for example ``"S"``,
+            ``"C[4]"``, or ``'T["VehicleSpeed_T"]'``).
+        attributes: Optional APX port attribute string (for example ``"=0"``
+            or ``"=0, Q[4]"``).
     """
     def __init__(self, port_type: PortType | int, name: str, data_signature: str,
                  attributes: str | None = None) -> None:
@@ -271,24 +283,72 @@ class Port:
 
 
 class RequirePort(Port):
-    """
-    APX require-port pseudo-class
+    """Lightweight definition of an APX require (input) port.
+
+    A require port subscribes to values published by another node's matching
+    provide port.
+
+    Args:
+        name: Port name (unique within its :class:`Node`).
+        data_signature: APX data signature string (for example ``"S"`` for
+            ``uint16``, or ``'T["Speed_T"]'`` for a named type).
+        attributes: Optional APX port attribute string such as an initial value
+            (for example ``"=0"`` or ``"=65535"``).
+
+    Example:
+        .. code-block:: python
+
+            import apx
+
+            speed_port = apx.RequirePort("VehicleSpeed", "S", "=0")
     """
     def __init__(self, name: str, data_signature: str, attributes: str | None = None) -> None:
         super().__init__(PortType.REQUIRE, name, data_signature, attributes)
 
 
 class ProvidePort(Port):
-    """
-    APX provide-port pseudo-class
+    """Lightweight definition of an APX provide (output) port.
+
+    A provide port publishes values to any connected nodes that declare a
+    matching require port.
+
+    Args:
+        name: Port name (unique within its :class:`Node`).
+        data_signature: APX data signature string (for example ``"C"`` for
+            ``uint8``, or ``'{"x"s"y"s}'`` for a record).
+        attributes: Optional APX port attribute string such as an initial value
+            (for example ``"=0"``).
+
+    Example:
+        .. code-block:: python
+
+            import apx
+
+            lamp_port = apx.ProvidePort("WarningLamp", "C", "=0")
     """
     def __init__(self, name: str, data_signature: str, attributes: str | None = None) -> None:
         super().__init__(PortType.PROVIDE, name, data_signature, attributes)
 
 
 class DataType:
-    """
-    APX datatype pseudo-class
+    """Lightweight definition of a named APX data type.
+
+    Named types can be referenced by ports in the same :class:`Node` using
+    ``T["TypeName"]`` (APX/1.3) or ``T[index]``.
+
+    Args:
+        name: Data type name (unique within its :class:`Node`).
+        data_signature: APX data signature string (for example ``"S(0,1000)"``
+            or ``"C"``).
+        attributes: Optional APX type attribute string such as a value table
+            (``'VT("Off", "On")'``) or rational scaling.
+
+    Example:
+        .. code-block:: python
+
+            import apx
+
+            lamp_t = apx.DataType("LampState_T", "C(0,1)", 'VT("Off", "On")')
     """
     def __init__(self, name: str, data_signature: str, attributes: str | None = None) -> None:
         self.name: str = name
@@ -297,8 +357,26 @@ class DataType:
 
 
 class Node:
-    """
-    APX Node pseudo-class
+    """High-level builder for defining an APX node in Python code.
+
+    Add named types and ports using :meth:`append` (or the type-specific
+    helpers :meth:`add_data_type`, :meth:`add_require_port`, and
+    :meth:`add_provide_port`), then pass the node directly to
+    :class:`~apx.client.Client`, :class:`~apx.writer.Writer`, or
+    :meth:`apx.parser.node.NodeParser.from_base_node`.
+
+    Args:
+        name: Node name (must be a valid APX identifier).
+
+    Example:
+        .. code-block:: python
+
+            import apx
+
+            node = apx.Node("EngineController")
+            node.append(apx.DataType("Speed_T", "S"))
+            node.append(apx.RequirePort("VehicleSpeed", 'T["Speed_T"]', "=0"))
+            node.append(apx.ProvidePort("EngineRpm", "S", "=0"))
     """
     def __init__(self, name: str) -> None:
         self.name: str = str(name)
@@ -310,10 +388,22 @@ class Node:
         self.data_type_map: dict[str, DataType] = {}
 
     def append(self, item: DataType | RequirePort | ProvidePort) -> DataType | RequirePort | ProvidePort:
-        """
-        Adds the item to the node.
-        Item can be of type DataType, RequirePort and ProvidePort
-        returns the object (port or datatype)
+        """Add a data type, require port, or provide port to this node.
+
+        Args:
+            item: A :class:`DataType`, :class:`RequirePort`, or
+                :class:`ProvidePort` instance.
+
+        Returns:
+            The appended ``item`` (convenient for capturing a reference inline).
+
+        Raises:
+            ValueError: If ``item`` is not a ``DataType``, ``RequirePort``, or
+                ``ProvidePort``.
+            apx.exception.DataTypeAlreadyExists: If a data type with the same
+                name already exists on this node.
+            apx.exception.PortAlreadyExists: If a port with the same name
+                already exists on this node.
         """
         if isinstance(item, DataType):
             return self.add_data_type(item)
@@ -325,8 +415,17 @@ class Node:
             raise ValueError("Unsupported argument type: " + str(type(item)))
 
     def add_data_type(self, data_type: DataType) -> DataType:
-        """
-        Adds a DataType to the node.
+        """Add a :class:`DataType` definition to this node.
+
+        Args:
+            data_type: Data type to register.
+
+        Returns:
+            The added ``data_type``.
+
+        Raises:
+            apx.exception.DataTypeAlreadyExists: If a data type with the same
+                name already exists on this node.
         """
         if data_type.name not in self.data_type_map:
             self.data_types.append(data_type)
@@ -336,8 +435,17 @@ class Node:
         return data_type
 
     def add_require_port(self, port: RequirePort) -> RequirePort:
-        """
-        Adds a RequirePort to the node.
+        """Add a :class:`RequirePort` to this node.
+
+        Args:
+            port: Require port to register.
+
+        Returns:
+            The added ``port``.
+
+        Raises:
+            apx.exception.PortAlreadyExists: If a port with the same name
+                already exists on this node.
         """
         if port.name not in self.port_map:
             self.port_map[port.name] = port
@@ -347,8 +455,17 @@ class Node:
         return port
 
     def add_provide_port(self, port: ProvidePort) -> ProvidePort:
-        """
-        Adds a ProvidePort to the node.
+        """Add a :class:`ProvidePort` to this node.
+
+        Args:
+            port: Provide port to register.
+
+        Returns:
+            The added ``port``.
+
+        Raises:
+            apx.exception.PortAlreadyExists: If a port with the same name
+                already exists on this node.
         """
         if port.name not in self.port_map:
             self.port_map[port.name] = port

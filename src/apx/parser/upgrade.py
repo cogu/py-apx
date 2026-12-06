@@ -10,7 +10,18 @@ import apx.model as apx_model
 
 @dataclass(frozen=True)
 class UpgradeIssue:
-    """Single compatibility finding encountered when inspecting an APX/1.2 node."""
+    """Single compatibility finding encountered when inspecting an APX/1.2 node.
+
+    Attributes:
+        kind: Machine-readable finding category (for example
+            ``"legacy_int64_typecode"``, ``"utf8_char_init"``, or
+            ``"utf8_char_init_too_long"``).
+        location: Human-readable location within the node (for example
+            ``"Port 'Message'"`` or ``"Type 'Frame' field 'label'"``).
+        message: Detailed explanation and suggested fix.
+        line_number: Optional 1-based source line number where the finding
+            occurred.
+    """
 
     kind: str
     location: str
@@ -20,7 +31,18 @@ class UpgradeIssue:
 
 @dataclass(frozen=True)
 class UpgradeReport:
-    """Summary of APX/1.2 -> APX/1.3 compatibility inspection and upgrade actions."""
+    """Summary of APX/1.2 to APX/1.3 compatibility inspection and upgrade actions.
+
+    Attributes:
+        source_version: Detected ``(major, minor)`` APX IDL version tuple.
+        is_v12: ``True`` if the input document declared ``APX/1.2``.
+        can_auto_upgrade: ``True`` if the node can be upgraded automatically to
+            ``APX/1.3`` without manual edits.
+        issues: Tuple of :class:`UpgradeIssue` findings discovered during
+            inspection.
+        upgraded_locations: Tuple of location strings where ``a`` (ASCII char)
+            was or would be upgraded to ``A`` (UTF-8 char8).
+    """
 
     source_version: tuple[int, int]
     is_v12: bool
@@ -29,7 +51,12 @@ class UpgradeReport:
     upgraded_locations: tuple[str, ...] = ()
 
     def format_message(self) -> str:
-        """Format an actionable, human-readable migration recommendation."""
+        """Format an actionable, human-readable migration recommendation.
+
+        Returns:
+            Multi-line summary listing any compatibility findings and
+            recommended next steps.
+        """
         if not self.is_v12:
             major, minor = self.source_version
             return f"Node is already APX/{major}.{minor}; no upgrade required."
@@ -211,10 +238,24 @@ def _inspect_char_init(
 
 
 def upgrade_v12_node(node: apx_model.Node, *, apply_changes: bool = True) -> UpgradeReport:
-    """Inspect a parsed APX/1.2 Node (after type resolution) and optionally upgrade `a` -> `A`.
+    """Inspect a parsed APX/1.2 node and optionally upgrade ``a`` to ``A`` in place.
 
-    The caller must have resolved type references and created effective elements on ``node``
-    prior to calling this function (and before deriving proper init values).
+    Checks for legacy APX/1.2 ``u``/``U`` 64-bit integer type codes (which
+    require manual replacement with ``q``/``Q``) and non-ASCII UTF-8 string
+    initializers on ``a`` (ASCII) elements. The caller must have resolved type
+    references and created effective elements on ``node`` prior to calling this
+    function, and before deriving final init values.
+
+    Args:
+        node: Parsed, unfinalized :class:`apx.model.Node` with resolved type
+            references and effective elements.
+        apply_changes: When ``True`` (default), mutates compatible ``CHAR``
+            (``a``) elements with non-ASCII UTF-8 initializers to ``CHAR8``
+            (``A``) in place. Pass ``False`` for read-only inspection.
+
+    Returns:
+        An :class:`UpgradeReport` summarizing all findings and upgraded
+        locations.
     """
     ctx = _InspectionContext(apply_changes=apply_changes, issues=[], upgraded_locations=[])
 

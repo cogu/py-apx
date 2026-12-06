@@ -17,7 +17,29 @@ DEFAULT_CONNECT_TIMEOUT = 5.0
 
 @dataclass(frozen=True)
 class ReconnectConfig:
-    """Configuration for automatic reconnect on unexpected socket disconnect."""
+    """Configuration for automatic reconnect on unexpected socket disconnect.
+
+    When passed to :class:`TcpConnection`, :class:`UnixConnection`,
+    :meth:`apx.client.Client.connect_tcp`, or
+    :meth:`apx.client.Client.connect_unix`, the background I/O thread retries
+    connecting whenever the server drops the socket unexpectedly (explicit
+    :meth:`SocketConnection.close` stops the reconnect loop immediately).
+
+    Attributes:
+        enabled: Whether automatic reconnection is active. Defaults to
+            ``False``.
+        interval: Initial wait time in seconds before each reconnect attempt.
+            Defaults to ``1.0``.
+        max_delay: Optional upper bound in seconds for exponential backoff.
+            When ``None`` (the default), ``interval`` stays constant. When set,
+            the delay doubles after each failed attempt up to ``max_delay``.
+        max_attempts: Optional maximum number of reconnect attempts before
+            giving up. ``None`` (the default) retries indefinitely.
+
+    Raises:
+        ValueError: If ``interval`` or ``max_attempts`` is negative, or if
+            ``max_delay`` is smaller than ``interval``.
+    """
 
     enabled: bool = False
     interval: float = 1.0
@@ -34,7 +56,27 @@ class ReconnectConfig:
 
 
 class SocketConnection(Connection):
-    """Base threaded non-blocking socket connection using a single selector I/O thread."""
+    """Base threaded non-blocking socket connection using a single selector I/O thread.
+
+    Manages non-blocking socket reads and writes in one daemon thread driven by
+    :mod:`selectors`, with an internal ``socketpair`` wakeup channel so queued
+    writes and :meth:`close` wake the selector immediately. Supports the
+    context-manager protocol (``with conn:``).
+
+    Subclasses implement ``_create_connected_socket()`` for a specific
+    address family (see :class:`TcpConnection` and :class:`UnixConnection`).
+
+    Args:
+        connect_timeout: Timeout in seconds for each socket connect attempt.
+            Defaults to ``DEFAULT_CONNECT_TIMEOUT`` (5.0 s).
+        reconnect: Optional :class:`ReconnectConfig`. Defaults to auto-reconnect
+            disabled.
+        recv_size: Maximum bytes read per ``recv()`` call. Defaults to
+            ``DEFAULT_RECV_SIZE`` (4096).
+
+    Raises:
+        ValueError: If ``connect_timeout`` or ``recv_size`` is not positive.
+    """
 
     def __init__(
         self,
@@ -76,17 +118,29 @@ class SocketConnection(Connection):
         return self._reconnect
 
     def set_connect_handler(self, handler: Callable[[], None] | None) -> None:
-        """Register callback invoked on initial connect and each successful reconnect."""
+        """Register callback invoked on initial connect and each successful reconnect.
+
+        Args:
+            handler: Zero-argument callback, or ``None`` to clear.
+        """
         with self._lock:
             self._connect_handler = handler
 
     def set_receive_handler(self, handler: Callable[[bytes], None] | None) -> None:
-        """Register callback invoked whenever raw bytes arrive from the socket."""
+        """Register callback invoked whenever raw bytes arrive from the socket.
+
+        Args:
+            handler: Callback accepting incoming ``bytes``, or ``None`` to clear.
+        """
         with self._lock:
             self._receive_handler = handler
 
     def set_disconnect_handler(self, handler: Callable[[], None] | None) -> None:
-        """Register callback invoked whenever the socket disconnects."""
+        """Register callback invoked whenever the socket disconnects unexpectedly.
+
+        Args:
+            handler: Zero-argument callback, or ``None`` to clear.
+        """
         with self._lock:
             self._disconnect_handler = handler
 
@@ -138,7 +192,12 @@ class SocketConnection(Connection):
                 break
 
     def connect(self) -> None:
-        """Connect to the remote endpoint and start the background I/O thread."""
+        """Connect to the remote endpoint and start the background I/O thread.
+
+        Raises:
+            RuntimeError: If this connection's I/O thread is already running.
+            OSError: If opening or connecting the socket fails.
+        """
         if self._thread is not None and self._thread.is_alive():
             raise RuntimeError("SocketConnection is already running")
 
@@ -164,7 +223,17 @@ class SocketConnection(Connection):
         self._thread.start()
 
     def send(self, data: bytes) -> None:
-        """Queue raw wire bytes for transmission on the background I/O thread."""
+        """Queue raw wire bytes for transmission on the background I/O thread.
+
+        Safe to call from any thread; wakes the selector thread immediately so
+        ``data`` is flushed without polling delay.
+
+        Args:
+            data: Raw wire bytes to transmit. Empty payloads are ignored.
+
+        Raises:
+            ConnectionError: If the socket is not currently connected.
+        """
         if not data:
             return
         with self._lock:
@@ -174,7 +243,11 @@ class SocketConnection(Connection):
         self._signal_wakeup()
 
     def close(self) -> None:
-        """Stop the I/O thread, abort any reconnect loop, and close all sockets cleanly."""
+        """Stop the I/O thread, abort any reconnect loop, and close all sockets cleanly.
+
+        Safe to call multiple times or from inside a callback. Does not invoke
+        the disconnect handler.
+        """
         self._stop_event.set()
         self._signal_wakeup()
 
@@ -369,7 +442,17 @@ class SocketConnection(Connection):
 
 
 class TcpConnection(SocketConnection):
-    """Threaded TCP/IP client connection."""
+    """Threaded TCP/IP client connection.
+
+    Args:
+        host: Target hostname or IP address.
+        port: Target TCP port number.
+        tcp_nodelay: Enable ``TCP_NODELAY`` on the socket for lower latency.
+            Defaults to ``True``.
+        connect_timeout: Socket connect timeout in seconds. Defaults to
+            ``DEFAULT_CONNECT_TIMEOUT`` (5.0 s).
+        reconnect: Optional :class:`ReconnectConfig` for automatic reconnect.
+    """
 
     def __init__(
         self,
@@ -405,7 +488,18 @@ class TcpConnection(SocketConnection):
 
 
 class UnixConnection(SocketConnection):
-    """Threaded UNIX domain socket client connection (POSIX platforms)."""
+    """Threaded UNIX domain socket client connection (POSIX platforms).
+
+    Args:
+        socket_path: Filesystem path to the target UNIX domain socket.
+        connect_timeout: Socket connect timeout in seconds. Defaults to
+            ``DEFAULT_CONNECT_TIMEOUT`` (5.0 s).
+        reconnect: Optional :class:`ReconnectConfig` for automatic reconnect.
+
+    Raises:
+        NotImplementedError: On platforms where ``socket.AF_UNIX`` is
+            unavailable.
+    """
 
     def __init__(
         self,

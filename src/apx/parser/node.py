@@ -41,8 +41,23 @@ class NodeParseState:
 
 
 class NodeParser:
-    """
-    Parser for full APX node text definitions
+    """Parser for APX IDL node definitions (text documents or builder nodes).
+
+    Parses APX/1.3 text via :meth:`loads` or converts a programmatic
+    :class:`~apx.base.Node` via :meth:`from_base_node`, returning a finalized
+    :class:`~apx.model.Node` ready for code generation, serialization, or
+    runtime execution.
+
+    Example:
+        .. code-block:: python
+
+            from apx.parser import NodeParser
+
+            apx_text = '''APX/1.3
+            N"Dashboard"
+            R"VehicleSpeed"S:=0
+            '''
+            node = NodeParser().loads(apx_text)
     """
 
     def __init__(self) -> None:
@@ -98,7 +113,23 @@ class NodeParser:
                 )
 
     def inspect_version(self, apx_text: str) -> UpgradeReport:
-        """Inspect an APX definition text and return an APX/1.2 -> APX/1.3 UpgradeReport."""
+        """Inspect an APX definition string for APX/1.2 to APX/1.3 compatibility.
+
+        Parses the document without raising :class:`apx.exception.VersionError`
+        for APX/1.2 input and reports any issues that would affect upgrading to
+        APX/1.3.
+
+        Args:
+            apx_text: APX IDL definition text.
+
+        Returns:
+            An :class:`~apx.parser.upgrade.UpgradeReport` describing the detected
+            version, compatibility findings, and whether automatic upgrade is
+            possible.
+
+        Raises:
+            apx.exception.ParseError: If ``apx_text`` has syntax errors.
+        """
         node = self._parse_text_unfinalized(apx_text)
         assert self.state is not None
         version = (self.state.major_version, self.state.minor_version)
@@ -117,16 +148,35 @@ class NodeParser:
         auto_upgrade: bool = False,
         warn_stream: TextIO | None = None,
     ) -> apx_model.Node:
-        """
-        Parses an APX document from text string.
-        Returns a finalized Node on success, or raises ParseError / VersionError on failure.
+        """Parse an APX IDL document from a string into a finalized node.
 
         When an ``APX/1.2`` document is encountered:
 
-        - With ``auto_upgrade=False`` (default), prints a migration recommendation to
-          ``warn_stream`` (default ``sys.stderr``) and raises ``VersionError``.
-        - With ``auto_upgrade=True``, silently upgrades compatible ``APX/1.2`` nodes to
-          ``APX/1.3`` (including ``a`` -> ``A`` for non-ASCII UTF-8 initializers).
+        - With ``auto_upgrade=False`` (default), writes a migration
+          recommendation to ``warn_stream`` (defaulting to ``sys.stderr``) and
+          raises :class:`apx.exception.VersionError`.
+        - With ``auto_upgrade=True``, upgrades compatible ``APX/1.2`` nodes to
+          ``APX/1.3`` (including rewriting ``a`` to ``A`` for non-ASCII UTF-8
+          initializers that fit within their declared length) and records the
+          details in ``self.upgrade_report``.
+
+        Args:
+            apx_text: APX IDL text document.
+            auto_upgrade: Automatically upgrade compatible ``APX/1.2`` input to
+                ``APX/1.3``. Defaults to ``False``.
+            warn_stream: Optional text stream where the APX/1.2 migration
+                notice is written when ``auto_upgrade=False``. Defaults to
+                ``sys.stderr``.
+
+        Returns:
+            A finalized :class:`apx.model.Node`.
+
+        Raises:
+            apx.exception.VersionError: If an ``APX/1.2`` document is parsed
+                with ``auto_upgrade=False``, or if it contains blocking v1.2
+                incompatibilities (such as legacy ``u``/``U`` 64-bit integers).
+            apx.exception.ParseError: If ``apx_text`` contains syntax or
+                semantic finalization errors.
         """
         node = self._parse_text_unfinalized(apx_text)
         assert self.state is not None
@@ -154,9 +204,20 @@ class NodeParser:
         return node
 
     def from_base_node(self, base_node: apx_base.Node) -> apx_model.Node:
-        """
-        Creates and finalizes a model Node from a base (pseudo) Node.
-        Returns a finalized Node on success, or raises ParseError on failure.
+        """Convert and finalize a builder :class:`~apx.base.Node` into a model node.
+
+        Args:
+            base_node: High-level :class:`~apx.base.Node` constructed with
+                :class:`~apx.base.DataType`, :class:`~apx.base.RequirePort`, and
+                :class:`~apx.base.ProvidePort`.
+
+        Returns:
+            A finalized :class:`~apx.model.Node`.
+
+        Raises:
+            TypeError: If ``base_node`` is not an :class:`~apx.base.Node`.
+            apx.exception.ParseError: If any type signature, port signature, or
+                attribute string cannot be parsed or finalized.
         """
         if not isinstance(base_node, apx_base.Node):
             raise TypeError(f"Expected apx.base.Node, got {type(base_node).__name__}")
@@ -340,5 +401,18 @@ class NodeParser:
 
 
 def inspect_v12_text(apx_text: str) -> UpgradeReport:
-    """Inspect an APX definition string for APX/1.2 -> APX/1.3 upgrade compatibility."""
+    """Inspect an APX definition string for APX/1.2 to APX/1.3 upgrade compatibility.
+
+    Convenience wrapper around :meth:`NodeParser.inspect_version`.
+
+    Args:
+        apx_text: APX IDL definition text.
+
+    Returns:
+        An :class:`~apx.parser.upgrade.UpgradeReport` summarizing compatibility findings
+        and whether automatic upgrade is possible.
+
+    Raises:
+        apx.exception.ParseError: If ``apx_text`` has syntax errors.
+    """
     return NodeParser().inspect_version(apx_text)

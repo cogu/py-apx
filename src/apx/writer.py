@@ -30,8 +30,29 @@ TYPE_CODE_TO_CHAR: dict[apx_base.TypeCode, str] = {
 
 
 class Writer:
-    """
-    APX node writer class
+    """Serializer that writes APX nodes into canonical APX IDL text or ``.apx`` files.
+
+    Accepts either a lightweight builder :class:`~apx.base.Node` or a parsed
+    :class:`~apx.model.Node`.
+
+    Args:
+        version: Default APX IDL version header to emit (``"APX/1.3"`` or
+            ``"APX/1.2"``). Defaults to ``"APX/1.3"``.
+        compact: When ``True``, emit numeric type references (``T[0]``) instead
+            of named type references (``T["TypeName"]``) even in APX/1.3 output.
+            Defaults to ``False``.
+
+    Raises:
+        ValueError: If ``version`` is malformed or not ``1.2`` / ``1.3``.
+
+    Example:
+        .. code-block:: python
+
+            import apx
+
+            node = apx.Node("Sensor")
+            node.append(apx.ProvidePort("Temperature", "s", "=0"))
+            apx_text = apx.Writer().write_str(node)
     """
 
     def __init__(self, version: str = "APX/1.3", compact: bool = False) -> None:
@@ -103,8 +124,22 @@ class Writer:
 
     def write_str(self, node: apx_model.Node | apx_base.Node, version: str | None = None,
                   compact: bool | None = None) -> str:
-        """
-        Serializes the APX node to string.
+        """Serialize an APX node to an APX IDL text string.
+
+        Args:
+            node: Builder :class:`~apx.base.Node` or parsed :class:`~apx.model.Node`.
+            version: Optional APX version override (for example ``"APX/1.3"``
+                or ``"APX/1.2"``). Defaults to the writer's configured version.
+            compact: Optional override for compact numeric type references
+                (``T[index]``).
+
+        Returns:
+            Serialized APX IDL document text.
+
+        Raises:
+            TypeError: If ``node`` is not an :class:`~apx.base.Node` or
+                :class:`~apx.model.Node`.
+            ValueError: If ``version`` is invalid or node finalization fails.
         """
         self._set_version(version)
         if compact is not None:
@@ -118,8 +153,20 @@ class Writer:
 
     def write_file(self, node: apx_model.Node | apx_base.Node, file_path: str,
                    version: str | None = None, compact: bool | None = None) -> None:
-        """
-        Serializes the APX node to file.
+        """Serialize an APX node and write it to a UTF-8 file with LF line endings.
+
+        Args:
+            node: Builder :class:`~apx.base.Node` or parsed :class:`~apx.model.Node`.
+            file_path: Destination filesystem path.
+            version: Optional APX version override (for example ``"APX/1.3"``
+                or ``"APX/1.2"``).
+            compact: Optional override for compact numeric type references.
+
+        Raises:
+            TypeError: If ``node`` is not an :class:`~apx.base.Node` or
+                :class:`~apx.model.Node`.
+            ValueError: If ``version`` is invalid or node finalization fails.
+            OSError: If the file cannot be opened or written.
         """
         self._set_version(version)
         if compact is not None:
@@ -133,8 +180,14 @@ class Writer:
             self._close()
 
     def write_header_str(self, node: apx_model.Node | apx_base.Node, version: str | None = None) -> str:
-        """
-        Serializes the APX node header to string.
+        """Serialize only the ``APX/<ver>`` and ``N"<name>"`` header lines.
+
+        Args:
+            node: Builder :class:`~apx.base.Node` or parsed :class:`~apx.model.Node`.
+            version: Optional APX version override.
+
+        Returns:
+            Two-line header string containing the APX version and node name.
         """
         self._set_version(version)
         model_node = self._prepare_node(node)
@@ -146,8 +199,15 @@ class Writer:
 
     def write_body_str(self, node: apx_model.Node | apx_base.Node, version: str | None = None,
                        compact: bool | None = None) -> str:
-        """
-        Serializes the APX node body to string (skipping header lines).
+        """Serialize only the type and port declarations, omitting header lines.
+
+        Args:
+            node: Builder :class:`~apx.base.Node` or parsed :class:`~apx.model.Node`.
+            version: Optional APX version override.
+            compact: Optional override for compact numeric type references.
+
+        Returns:
+            Serialized data-type, provide-port, and require-port lines.
         """
         self._set_version(version)
         if compact is not None:
@@ -344,7 +404,29 @@ class Writer:
 
 
 def upgrade_v12_text(apx_text: str, *, compact: bool = False) -> tuple[str, UpgradeReport]:
-    """Upgrade an APX/1.2 (or APX/1.3) definition text string to canonical APX/1.3 text."""
+    """Upgrade an APX/1.2 (or APX/1.3) definition string to canonical APX/1.3 text.
+
+    Automatically updates the header to ``APX/1.3``, expands type references to
+    named ``T["..."]`` form (unless ``compact=True``), and rewrites ``a``
+    (ASCII char) to ``A`` (UTF-8 char8) where non-ASCII UTF-8 initializers fit
+    within the declared length.
+
+    Args:
+        apx_text: Source APX IDL text.
+        compact: If ``True``, emit numeric ``T[index]`` type references in the
+            upgraded output. Defaults to ``False``.
+
+    Returns:
+        A tuple ``(upgraded_text, report)`` containing the canonical APX/1.3
+        text (with a trailing newline) and the corresponding
+        :class:`~apx.parser.upgrade.UpgradeReport`.
+
+    Raises:
+        apx.exception.VersionError: If the source document contains blocking
+            APX/1.2 incompatibilities (such as legacy ``u``/``U`` 64-bit
+            integers or UTF-8 initializers that overflow their array length).
+        apx.exception.ParseError: If ``apx_text`` has syntax errors.
+    """
     parser = NodeParser()
     node = parser.loads(apx_text, auto_upgrade=True)
     report = parser.upgrade_report
@@ -364,7 +446,29 @@ def upgrade_v12_file(
     *,
     compact: bool = False,
 ) -> UpgradeReport:
-    """Upgrade an APX/1.2 `.apx` file on disk to APX/1.3."""
+    """Upgrade an APX/1.2 ``.apx`` file on disk to canonical APX/1.3.
+
+    Reads ``input_path``, upgrades its contents with :func:`upgrade_v12_text`,
+    and writes the resulting APX/1.3 file to ``output_path`` (or overwrites
+    ``input_path`` in place if ``output_path`` is omitted).
+
+    Args:
+        input_path: Path to the source ``.apx`` file.
+        output_path: Optional destination file path. When ``None``, upgrades
+            ``input_path`` in place.
+        compact: If ``True``, emit numeric ``T[index]`` type references.
+            Defaults to ``False``.
+
+    Returns:
+        The :class:`~apx.parser.upgrade.UpgradeReport` describing what was inspected and
+        upgraded.
+
+    Raises:
+        apx.exception.VersionError: If the file contains blocking APX/1.2
+            incompatibilities that require manual edits.
+        apx.exception.ParseError: If the file has syntax errors.
+        OSError: If reading or writing the file fails.
+    """
     src = Path(input_path)
     dst = Path(output_path) if output_path is not None else src
     text = src.read_text(encoding="utf-8")

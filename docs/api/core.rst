@@ -10,6 +10,10 @@ These classes provide the primary user-facing API for defining APX nodes and por
    :members:
    :show-inheritance:
 
+.. autoclass:: apx.base.Port
+   :members:
+   :show-inheritance:
+
 .. autoclass:: apx.base.RequirePort
    :members:
    :show-inheritance:
@@ -28,6 +32,10 @@ Writer
 .. autoclass:: apx.writer.Writer
    :members:
    :show-inheritance:
+
+.. autofunction:: apx.writer.upgrade_v12_text
+
+.. autofunction:: apx.writer.upgrade_v12_file
 
 Base Enumerations & Types
 -------------------------
