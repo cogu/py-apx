@@ -76,9 +76,9 @@ class NodeManager:
             node_instance.attach_to_file_manager(self._file_manager)
         return node_instance
 
-    def build_node(self, apx_text: str) -> NodeInstance:
+    def build_node(self, apx_text: str, *, auto_upgrade: bool = False) -> NodeInstance:
         """Parse an APX/1.3 IDL text string and attach the resulting node."""
-        model_node = NodeParser().loads(apx_text)
+        model_node = NodeParser().loads(apx_text, auto_upgrade=auto_upgrade)
         return self.attach_node(model_node)
 
     def find_node(self, name: str) -> NodeInstance | None:

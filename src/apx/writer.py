@@ -3,10 +3,13 @@ APX node writer module
 """
 # pylint: disable=consider-using-with
 from io import StringIO
+from pathlib import Path
 from typing import TextIO, Any
 import apx.base as apx_base
 import apx.model as apx_model
+from apx.exception import VersionError
 from apx.parser.node import NodeParser
+from apx.parser.upgrade import UpgradeReport
 
 TYPE_CODE_TO_CHAR: dict[apx_base.TypeCode, str] = {
     apx_base.TypeCode.UINT8: 'C',
@@ -338,3 +341,33 @@ class Writer:
             f"RS({comp.lower_limit}, {comp.upper_limit}, {offset_val}, "
             f"{comp.numerator}, {comp.denominator}, {unit_str})"
         )
+
+
+def upgrade_v12_text(apx_text: str, *, compact: bool = False) -> tuple[str, UpgradeReport]:
+    """Upgrade an APX/1.2 (or APX/1.3) definition text string to canonical APX/1.3 text."""
+    parser = NodeParser()
+    node = parser.loads(apx_text, auto_upgrade=True)
+    report = parser.upgrade_report
+    if report is None:
+        report = UpgradeReport(source_version=(1, 3), is_v12=False, can_auto_upgrade=True)
+    if not report.can_auto_upgrade:
+        raise VersionError(report.format_message())
+    upgraded = Writer(version="APX/1.3", compact=compact).write_str(node)
+    if not upgraded.endswith("\n"):
+        upgraded += "\n"
+    return upgraded, report
+
+
+def upgrade_v12_file(
+    input_path: str | Path,
+    output_path: str | Path | None = None,
+    *,
+    compact: bool = False,
+) -> UpgradeReport:
+    """Upgrade an APX/1.2 `.apx` file on disk to APX/1.3."""
+    src = Path(input_path)
+    dst = Path(output_path) if output_path is not None else src
+    text = src.read_text(encoding="utf-8")
+    upgraded, report = upgrade_v12_text(text, compact=compact)
+    dst.write_text(upgraded, encoding="utf-8", newline="\n")
+    return report

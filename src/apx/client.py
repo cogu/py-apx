@@ -79,6 +79,7 @@ class Client:  # pylint: disable=too-many-public-methods
         node: apx_model.Node | apx_base.Node | NodeInstance | str | None = None,
         *,
         header_size: int = 32,
+        auto_upgrade: bool = False,
     ) -> None:
         self._file_manager = FileManager(header_size=header_size)
         self._node_manager = NodeManager(self._file_manager)
@@ -90,7 +91,7 @@ class Client:  # pylint: disable=too-many-public-methods
         self._node_manager.on_port_count_changed = self._handle_port_count_changed
 
         if isinstance(node, str):
-            self.create_node(node)
+            self.create_node(node, auto_upgrade=auto_upgrade)
         elif node is not None:
             self.attach_node(node)
 
@@ -127,9 +128,9 @@ class Client:  # pylint: disable=too-many-public-methods
             self._state.tables[id(node_instance)] = _NodeCallbackTable.for_node(node_instance)
         return node_instance
 
-    def create_node(self, apx_text: str) -> NodeInstance:
+    def create_node(self, apx_text: str, *, auto_upgrade: bool = False) -> NodeInstance:
         """Parse an APX/1.3 IDL text definition and attach the resulting node."""
-        node_instance = self._node_manager.build_node(apx_text)
+        node_instance = self._node_manager.build_node(apx_text, auto_upgrade=auto_upgrade)
         with self._state.cond:
             self._state.tables[id(node_instance)] = _NodeCallbackTable.for_node(node_instance)
         return node_instance

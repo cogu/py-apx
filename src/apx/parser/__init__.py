@@ -23,6 +23,12 @@ from apx.parser.node import (
     NodeParser,
     NodeParseState,
     FileSection,
+    inspect_v12_text,
+)
+from apx.parser.upgrade import (
+    UpgradeIssue,
+    UpgradeReport,
+    upgrade_v12_node,
 )
 
 __all__ = [
@@ -38,6 +44,10 @@ __all__ = [
     "NodeParser",
     "NodeParseState",
     "FileSection",
+    "UpgradeIssue",
+    "UpgradeReport",
+    "inspect_v12_text",
+    "upgrade_v12_node",
     "strip_comment",
     "split_type_declaration",
     "split_port_declaration",

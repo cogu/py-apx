@@ -24,6 +24,11 @@ def main() -> None:
         default=None,
         help="Output file path (default: stdout for stdin, or overwrite input file)"
     )
+    arg_parser.add_argument(
+        '--upgrade-v12',
+        action='store_true',
+        help="Silently auto-upgrade compatible APX/1.2 input to APX/1.3"
+    )
     args = arg_parser.parse_args()
 
     # 1. Read input
@@ -37,7 +42,7 @@ def main() -> None:
 
     parser = NodeParser()
     writer = Writer(compact=True)
-    node = parser.loads(text)
+    node = parser.loads(text, auto_upgrade=args.upgrade_v12)
 
     # 2. Write output
     if args.output_file == '-' or (args.output_file is None and args.input_file == '-'):

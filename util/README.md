@@ -15,6 +15,7 @@ All modern utilities support UNIX pipes (`stdin` and `stdout`), allowing them to
 | [`apx_size.py`](apx_size.py) | Computes serialized binary buffer sizes (in bytes) for require (`in`) and provide (`out`) ports | Yes (default) |
 | [`apx_mirror.py`](apx_mirror.py) | Inverts provide and require ports to create client/stub nodes | Yes (`-p` flag) |
 | [`apx_join.py`](apx_join.py) | Merges multiple APX node definition files into a single unified APX node | File-based |
+| [`apx_upgrade.py`](apx_upgrade.py) | Inspects or upgrades legacy APX/1.2 files to APX/1.3 (including UTF-8 `a` -> `A` conversion) | Yes (default) |
 
 ---
 

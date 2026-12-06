@@ -4,12 +4,15 @@ Node parser for APX definition files
 from dataclasses import dataclass
 from enum import Enum
 import re
+import sys
+from typing import TextIO
 import apx.base as apx_base
 import apx.model as apx_model
-from apx.exception import ParseError
+from apx.exception import ParseError, VersionError
 from apx.parser.base import strip_comment, split_type_declaration, split_port_declaration
 from apx.parser.signature import SignatureParser
 from apx.parser.attribute import AttributeParser
+from apx.parser.upgrade import UpgradeReport, upgrade_v12_node
 
 
 class FileSection(Enum):
@@ -49,13 +52,12 @@ class NodeParser:
         self.signature_parser = SignatureParser()
         self.attribute_parser = AttributeParser()
         self.result: apx_base.Result | None = None
+        self.upgrade_report: UpgradeReport | None = None
 
-    def loads(self, apx_text: str) -> apx_model.Node:
-        """
-        Parses an APX document from text string.
-        Returns a finalized Node on success, or raises ParseError on failure.
-        """
+    def _parse_text_unfinalized(self, apx_text: str) -> apx_model.Node:
+        """Parse APX text into an unfinalized model Node and populate ``self.state``."""
         self.state = NodeParseState()
+        self.upgrade_report = None
         result = apx_base.Result.NO_ERROR
         for line in apx_text.splitlines():
             self.state.line_number += 1
@@ -72,14 +74,83 @@ class NodeParser:
         if self.state.node is None:
             self.result = apx_base.Result.PARSE_ERROR
             raise ParseError("No APX node found in text", line_number=self.state.line_number)
-        self.result = self.state.node.finalize()
+        return self.state.node
+
+    def _prepare_type_elements(self, node: apx_model.Node) -> None:
+        """Resolve type references and effective elements before init-value derivation."""
+        assert self.state is not None
+        all_ports = node.provide_ports + node.require_ports
+        for port in all_ports:
+            rc = port.follow_type_references(node.data_types, node.data_type_map)
+            if rc != apx_base.Result.NO_ERROR:
+                self.result = rc
+                raise ParseError(
+                    f"Error finalizing node '{node.name}': {rc.name}",
+                    line_number=port.line_number or self.state.line_number,
+                )
+        for port in all_ports:
+            rc = port.create_effective_element()
+            if rc != apx_base.Result.NO_ERROR:
+                self.result = rc
+                raise ParseError(
+                    f"Error finalizing node '{node.name}': {rc.name}",
+                    line_number=port.line_number or self.state.line_number,
+                )
+
+    def inspect_version(self, apx_text: str) -> UpgradeReport:
+        """Inspect an APX definition text and return an APX/1.2 -> APX/1.3 UpgradeReport."""
+        node = self._parse_text_unfinalized(apx_text)
+        assert self.state is not None
+        version = (self.state.major_version, self.state.minor_version)
+        if version == (1, 2):
+            self._prepare_type_elements(node)
+            report = upgrade_v12_node(node, apply_changes=False)
+        else:
+            report = UpgradeReport(source_version=version, is_v12=False, can_auto_upgrade=True)
+        self.upgrade_report = report
+        return report
+
+    def loads(
+        self,
+        apx_text: str,
+        *,
+        auto_upgrade: bool = False,
+        warn_stream: TextIO | None = None,
+    ) -> apx_model.Node:
+        """
+        Parses an APX document from text string.
+        Returns a finalized Node on success, or raises ParseError / VersionError on failure.
+
+        When an ``APX/1.2`` document is encountered:
+        - With ``auto_upgrade=False`` (default), prints a migration recommendation to
+          ``warn_stream`` (default ``sys.stderr``) and raises ``VersionError``.
+        - With ``auto_upgrade=True``, silently upgrades compatible ``APX/1.2`` nodes to
+          ``APX/1.3`` (including ``a`` -> ``A`` for non-ASCII UTF-8 initializers).
+        """
+        node = self._parse_text_unfinalized(apx_text)
+        assert self.state is not None
+        if self.state.major_version == 1 and self.state.minor_version == 2:
+            self._prepare_type_elements(node)
+            report = upgrade_v12_node(node, apply_changes=auto_upgrade)
+            self.upgrade_report = report
+            if not auto_upgrade:
+                stream = warn_stream if warn_stream is not None else sys.stderr
+                stream.write(report.format_message() + "\n")
+                self.result = apx_base.Result.VERSION_ERROR
+                raise VersionError(report.format_message())
+            if not report.can_auto_upgrade:
+                self.result = apx_base.Result.VERSION_ERROR
+                raise VersionError(report.format_message())
+            self.state.minor_version = 3
+
+        self.result = node.finalize()
         if self.result != apx_base.Result.NO_ERROR:
-            err_line = self.state.node.last_error_line or self.state.line_number
+            err_line = node.last_error_line or self.state.line_number
             raise ParseError(
-                f"Error finalizing node '{self.state.node.name}': {self.result.name}",
+                f"Error finalizing node '{node.name}': {self.result.name}",
                 line_number=err_line
             )
-        return self.state.node
+        return node
 
     def from_base_node(self, base_node: apx_base.Node) -> apx_model.Node:
         """
@@ -265,3 +336,8 @@ class NodeParser:
         if result == apx_base.Result.NO_ERROR:
             self.state.port_attributes = attributes_object
         return result
+
+
+def inspect_v12_text(apx_text: str) -> UpgradeReport:
+    """Inspect an APX definition string for APX/1.2 -> APX/1.3 upgrade compatibility."""
+    return NodeParser().inspect_version(apx_text)

@@ -42,6 +42,11 @@ def main() -> None:
         default='-',
         help="Path to input file (.apx) or '-' for stdin (default: '-')"
     )
+    arg_parser.add_argument(
+        '--upgrade-v12',
+        action='store_true',
+        help="Silently auto-upgrade compatible APX/1.2 input to APX/1.3"
+    )
     args = arg_parser.parse_args()
 
     if args.input_file == '-':
@@ -53,7 +58,7 @@ def main() -> None:
         text = Path(args.input_file).read_text(encoding='utf-8')
 
     parser = NodeParser()
-    node = parser.loads(text)
+    node = parser.loads(text, auto_upgrade=args.upgrade_v12)
 
     in_size, out_size = calculate_node_sizes(node)
     print(f"in:\t{in_size:d}\tout:\t{out_size:d}")

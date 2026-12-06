@@ -102,19 +102,19 @@ Expose a simple, approachable `Client` API suitable for both Python developers a
 * [x] **Unit Tests (`unittest`)**:
   * Test `Client` end-to-end over `TestConnection` (port read/write, dict-based port-ID callback dispatch, `.cin`/`.cout` queries/callbacks/`wait_for_port`, error/disconnect handling).
 
-## 6. APX IDL v1.2 Detection & Upgrade Helper (Parser / Tooling)
+## 6. APX IDL v1.2 Detection & Upgrade Helper (Parser / Tooling) (Completed)
 
 Keep the client and wire protocol strictly `APX/1.3`, while helping users smoothly migrate legacy `APX/1.2` definitions:
 
-* [ ] **v1.2 Compatibility Inspection**:
+* [x] **v1.2 Compatibility Inspection**:
   * When loading an `APX/1.2` file or string, inspect the node for [APX IDL v1.2 -> v1.3 compatibility](https://apx.readthedocs.io/en/latest/specifications/idl/apx_idl_13.html#compatibility-with-apx-idl-v1-2) issues:
     * Detect any `a` (`CHAR`) ports/fields whose string initializers contain non-ASCII (`ord(ch) > 127`) UTF-8 characters and flag that `a` should be changed to `A` (`CHAR8`).
     * Detect legacy `u`/`U` type codes (64-bit integers in v1.2, reassigned in v1.3 to reserved `char16`/`char32` while `q`/`Q` represent 64-bit integers).
-* [ ] **Actionable Warning & Optional Silent Auto-Upgrade**:
+* [x] **Actionable Warning & Optional Silent Auto-Upgrade**:
   * By default, emit a clear message recommending the user update the header to `APX/1.3` (and list any specific ports/types requiring `a` -> `A`).
   * Support an opt-in auto-upgrade mode (API parameter and CLI flag in `util/` scripts) that silences the notice and automatically upgrades compatible `APX/1.2` nodes to `APX/1.3` (converting `a` -> `A` where non-ASCII UTF-8 initializers are detected).
   * Provide a conversion helper / CLI option to rewrite upgraded `.apx` files cleanly on disk.
-* [ ] **Unit Tests (`unittest`)**:
+* [x] **Unit Tests (`unittest`)**:
   * Cover pure-ASCII v1.2 upgrades, non-ASCII UTF-8 `a` -> `A` detection/conversion, `u`/`U` detection, warning output, and silent auto-upgrade mode.
 
 ## 7. Automated `pytest` Integration Test Suite & Examples
