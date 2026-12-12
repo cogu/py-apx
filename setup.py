@@ -1,15 +1,8 @@
-import unittest
-import tests
-from setuptools import setup,find_packages
+from setuptools import setup
 
 def readme():
     with open('README.rst') as f:
         return f.read()
-
-def test_suite():
-    loader = unittest.TestLoader()
-    suite = loader.loadTestsFromModule(tests)
-    return suite
 
 setup(name='py-apx',
       version='0.4.6',
@@ -33,6 +26,5 @@ setup(name='py-apx',
          'autosar<0.5.0'
       ],
       packages=['apx','remotefile'],
-      py_modules=['numheader'],
-      test_suite = 'tests',
+      py_modules=['numheader'],      
       zip_safe=False)
