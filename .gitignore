@@ -20,5 +20,8 @@
 # Test caches
 .pytest_cache/
 
+# Derived generator example outputs
+examples/generator/derived*
+
 #Agent helper files
 /*venv.cmd

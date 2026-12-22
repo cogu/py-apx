@@ -5,6 +5,26 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 
 ## [Unreleased]
 
+Introduces the initial static C APX node code generator (`apx.generator`) targeting `apx/static_node.h` in
+`c-apx` (`v0.5.0+`).
+
+### Added
+
+* **Static C Node Code Generator (`apx.generator`)**:
+  * `NodeGenerator`, `TypeHeaderGenerator`, `GeneratorConfig`, `GeneratedFiles`, `make_capx_style`,
+    `build_static_node_model`, `ResolvedStaticNode`, `ResolvedScalarPort`, `LimitMacros`, `ScalarWireSpec`, and
+    `format_c_integer_literal` (with `NodeGenerator`, `TypeHeaderGenerator`, `GeneratorConfig`, and
+    `GeneratedFiles` re-exported at top level in `apx`).
+  * Generates `ApxNode_<Name>.h`, `ApxNode_<Name>.c`, and (when explicit data types or range limits are present, or
+    `create_port_types=True`) `<Name>_Types.h` for single-port scalar static nodes (`c`, `C`, `s`, `S`, `l`, `L`,
+    `q`, `Q`, `b`, `B`), supporting both inline port signatures and `T"..."` data type references, `(min, max)`
+    range-limit macros, symmetric `APX_VALUE_RANGE_ERROR` runtime validation, and VM-packed
+    `m_provide_init_data` / `m_require_init_data` byte initializers.
+  * Supports split `include_dir` / `src_dir` layouts, shared custom `types_header_name`, `create_port_types`, and
+    `omit_zero_init_data`.
+  * Self-contained unit and C compilation/execution test suite plus checked-in generator examples under
+    `examples/generator/`.
+
 ## [v0.5.0] - 2026-12-12
 
 Complete ground-up rewrite of `py-apx` targeting APX IDL v1.3, APX VM v2.1, and RemoteFile v1.1.

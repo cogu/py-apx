@@ -11,6 +11,7 @@ from apx.exception import (
     InvalidReferenceError,
 )
 from apx import numheader
+from apx import generator
 from apx import model
 from apx import parser
 from apx import remotefile
@@ -18,14 +19,24 @@ from apx import runtime
 from apx import transport
 from apx import vm
 from apx.client import Client
+from apx.generator import (
+    GeneratedFiles,
+    GeneratorConfig,
+    NodeGenerator,
+    TypeHeaderGenerator,
+)
 from apx.writer import Writer
 
 __all__ = [
     "Client",
+    "GeneratedFiles",
+    "GeneratorConfig",
     "Node",
+    "NodeGenerator",
     "RequirePort",
     "ProvidePort",
     "DataType",
+    "TypeHeaderGenerator",
     "Writer",
     "ParseError",
     "DuplicateElement",
@@ -35,6 +46,7 @@ __all__ = [
     "ValueTypeError",
     "ValueRangeError",
     "InvalidReferenceError",
+    "generator",
     "model",
     "parser",
     "numheader",

@@ -16,6 +16,13 @@ src/apx/
 ├── numheader.py             # NumHeader16 / NumHeader32 wire framing
 ├── writer.py                # APX IDL text writer & v1.2 file/text upgrade helpers
 │
+├── generator/               # Static C APX node generator (autosar.model + cfile)
+│   ├── __init__.py
+│   ├── config.py
+│   ├── node_generator.py
+│   ├── type_generator.py
+│   └── type_model.py
+│
 ├── parser/                  # IDL parsers and v1.2 migration/upgrade helpers
 │   ├── __init__.py
 │   ├── attribute.py

@@ -7,6 +7,7 @@ to verify they run successfully (exit code 0).
 """
 import argparse
 import os
+from pathlib import Path
 import subprocess
 import sys
 from typing import List
@@ -24,7 +25,7 @@ def discover_example_scripts(search_dirs: List[str]) -> List[str]:
             for f in files:
                 if f.endswith(".py") and not f.startswith("__"):
                     scripts.append(os.path.join(root, f))
-    scripts.sort()
+    scripts.sort(key=lambda p: ("expected" in Path(p).parts, p))
     return scripts
 
 

@@ -1,0 +1,4 @@
+APX/1.3
+N"TempSensor"
+T"AmbientTemp_t"c(-40,125)
+P"AmbientTemp"T["AmbientTemp_t"]:=20
