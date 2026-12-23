@@ -5,10 +5,11 @@ and core control commands defined in RemoteFile v1.1.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import IntEnum
 import struct
-from typing import TypeAlias
+from typing import Any, TypeAlias
 
 from apx import numheader
 
@@ -473,7 +474,7 @@ def _encode_nack_cmd(cmd: NackCmd) -> bytes:
     return _ST_LE_2U32.pack(int(CmdType.NACK), cmd.error_code) + name_bytes + b"\x00"
 
 
-_CMD_ENCODERS = {
+_CMD_ENCODERS: dict[type[Command], Callable[[Any], bytes]] = {
     AckCmd: lambda _cmd: _ST_LE_U32.pack(int(CmdType.ACK)),
     AcceptHeaderCmd: lambda cmd: _ST_LE_2U32.pack(int(CmdType.ACCEPT_HEADER), cmd.connection_id),
     NackCmd: _encode_nack_cmd,

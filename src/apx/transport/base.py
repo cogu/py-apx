@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Callable
+from typing import Any, Callable
 
 
 class Connection(ABC):
@@ -22,7 +22,7 @@ class Connection(ABC):
         """Register a callback invoked when the transport connects or reconnects."""
 
     @abstractmethod
-    def set_receive_handler(self, handler: Callable[[bytes], None] | None) -> None:
+    def set_receive_handler(self, handler: Callable[[bytes], Any] | None) -> None:
         """Register a callback invoked whenever raw bytes arrive from the peer."""
 
     @abstractmethod

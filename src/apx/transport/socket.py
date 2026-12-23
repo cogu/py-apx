@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import selectors
 import socket
 import threading
-from typing import Callable
+from typing import Any, Callable
 
 from apx.transport.base import Connection
 
@@ -103,7 +103,7 @@ class SocketConnection(Connection):
         self._wake_tx: socket.socket | None = None
 
         self._connect_handler: Callable[[], None] | None = None
-        self._receive_handler: Callable[[bytes], None] | None = None
+        self._receive_handler: Callable[[bytes], Any] | None = None
         self._disconnect_handler: Callable[[], None] | None = None
 
     @property
@@ -126,7 +126,7 @@ class SocketConnection(Connection):
         with self._lock:
             self._connect_handler = handler
 
-    def set_receive_handler(self, handler: Callable[[bytes], None] | None) -> None:
+    def set_receive_handler(self, handler: Callable[[bytes], Any] | None) -> None:
         """Register callback invoked whenever raw bytes arrive from the socket.
 
         Args:

@@ -46,3 +46,6 @@ Issues = "https://github.com/cogu/py-apx/issues"
 
 [tool.pyrefly]
 search-path = ["src", ".", "dev_utils"]
+
+[tool.pyrefly.errors]
+unnecessary-type-conversion = false

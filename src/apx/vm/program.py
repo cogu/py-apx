@@ -229,6 +229,8 @@ class Encoder:
         """
         self.header.extend([apx_vm_base.MAJOR_VERSION, apx_vm_base.MINOR_VERSION])
         is_queued = queue_size > 0
+        elem_variant: apx_vm_base.Variant | None = None
+        data_size_variant: apx_vm_base.Variant | None = None
         if is_queued:
             try:
                 queue_variant = calc_data_variant(queue_size)
@@ -250,6 +252,7 @@ class Encoder:
         struct = get_struct_by_variant(max_data_size_variant)
         self.header.extend(struct.pack(max_data_size))
         if is_queued:
+            assert data_size_variant is not None and elem_variant is not None
             self.encode_header_instruction(apx_vm_base.OpCode.DATA_SIZE, data_size_variant, False)
             struct = get_struct_by_variant(elem_variant)
             self.header.extend(struct.pack(elem_size))

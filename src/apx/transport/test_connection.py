@@ -1,7 +1,7 @@
 """In-memory deterministic transport connection for unit testing."""
 from __future__ import annotations
 
-from typing import Callable
+from typing import Any, Callable
 
 from apx.remotefile.file_manager import FileManager
 from apx.remotefile.protocol import (
@@ -57,7 +57,7 @@ class TestConnection(Connection):
         self._connected = True
         self._tx_buffer = bytearray()
         self._connect_handler: Callable[[], None] | None = None
-        self._receive_handler: Callable[[bytes], None] | None = None
+        self._receive_handler: Callable[[bytes], Any] | None = None
         self._disconnect_handler: Callable[[], None] | None = None
 
     @property
@@ -91,7 +91,7 @@ class TestConnection(Connection):
         """
         self._connect_handler = handler
 
-    def set_receive_handler(self, handler: Callable[[bytes], None] | None) -> None:
+    def set_receive_handler(self, handler: Callable[[bytes], Any] | None) -> None:
         """Register the handler that receives incoming wire bytes.
 
         Args:

@@ -345,6 +345,7 @@ class NodeParser:
             has_attributes = True
             result = self._parse_type_attributes(attribute_string)
         if result == apx_base.Result.NO_ERROR:
+            assert self.state.data_element is not None
             data_type = apx_model.DataType(name, self.state.line_number)
             data_type.data_element = self.state.data_element
             if has_attributes:
@@ -366,8 +367,10 @@ class NodeParser:
             has_attributes = True
             result = self._parse_port_attributes(attribute_string)
         if result == apx_base.Result.NO_ERROR:
+            assert self.state.data_element is not None
+            port: apx_model.RequirePort | apx_model.ProvidePort
             if port_type_string == 'R':
-                port: apx_model.Port = apx_model.RequirePort(name, self.state.line_number)
+                port = apx_model.RequirePort(name, self.state.line_number)
             elif port_type_string == 'P':
                 port = apx_model.ProvidePort(name, self.state.line_number)
             else:

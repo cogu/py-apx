@@ -181,6 +181,8 @@ class SignatureParser(BaseParser):
             if result != apx_base.Result.NO_ERROR:
                 return result
         c = self._next()
+        if c is None:
+            return apx_base.Result.PARSE_ERROR
         try:
             i = TYPE_CODE_CHAR_MAP.index(c)
         except ValueError:
@@ -190,7 +192,7 @@ class SignatureParser(BaseParser):
         token_class = PARSER_TOKEN_CLASS_MAP[i]
         type_code = PARSER_TYPE_CODE_MAP[i]
         is_signed_type = SIGNED_TYPE_MAP[i]
-        is_64_bit_type = bool(type_code in (apx_base.TypeCode.INT64, apx_base.TypeCode.UINT64))
+        is_64_bit_type = type_code in (apx_base.TypeCode.INT64, apx_base.TypeCode.UINT64)
         check_limits = CHECK_LIMITS[i]
         if token_class == TokenClass.DATA_ELEMENT:
             return self._parse_primitive_data_element(
@@ -305,7 +307,7 @@ class SignatureParser(BaseParser):
             if self._lstrip():
                 result, name = self._parse_name()
                 assert self.state is not None and self.state.data_element is not None
-                if result == apx_base.Result.NO_ERROR:
+                if result == apx_base.Result.NO_ERROR and name is not None:
                     self.state.data_element.typeref = name
                 elif result == apx_base.Result.PARSE_ERROR:
                     value = self._parse_integer()

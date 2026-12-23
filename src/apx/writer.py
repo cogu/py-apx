@@ -148,7 +148,7 @@ class Writer:
         self.node = model_node
         self._str_open()
         self._write_apx_node(model_node)
-        assert self.fh is not None
+        assert isinstance(self.fh, StringIO)
         return self.fh.getvalue()
 
     def write_file(self, node: apx_model.Node | apx_base.Node, file_path: str,
@@ -194,7 +194,7 @@ class Writer:
         self.node = model_node
         self._str_open()
         self._write_header(model_node)
-        assert self.fh is not None
+        assert isinstance(self.fh, StringIO)
         return self.fh.getvalue()
 
     def write_body_str(self, node: apx_model.Node | apx_base.Node, version: str | None = None,
@@ -216,7 +216,7 @@ class Writer:
         self.node = model_node
         self._str_open()
         self._write_body(model_node)
-        assert self.fh is not None
+        assert isinstance(self.fh, StringIO)
         return self.fh.getvalue()
 
     def _write_apx_node(self, node: apx_model.Node) -> None:

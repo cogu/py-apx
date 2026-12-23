@@ -118,6 +118,8 @@ class SerializerState:
         """
         Returns True if type_code is a scalar type.
         """
+        if self.type_code is None:
+            return False
         type_code = self.type_code.value
         if apx_base.TypeCode.UINT8.value <= type_code <= apx_base.TypeCode.INT64.value:
             return True
@@ -128,6 +130,8 @@ class SerializerState:
         """
         Returns True if type_code is a string type.
         """
+        if self.type_code is None:
+            return False
         type_code = self.type_code.value
         return apx_base.TypeCode.CHAR.value <= type_code <= apx_base.TypeCode.CHAR32.value
 
@@ -183,6 +187,7 @@ class SerializerState:
             assert length_size is not None
             if self.array_len > self.max_array_len:
                 return apx_base.Result.VALUE_LENGTH_ERROR
+            assert self.buffer is not None
             self.buffer.padded_write_pos = self.buffer.write_pos + length_size + (
                 self.max_array_len * self.element_size)
             if self.buffer.padded_write_pos > self.buffer.end_pos:
@@ -237,6 +242,9 @@ class SerializerState:
         """
         Writes scalar value to the buffer.
         """
+        if self.type_code is None:
+            return apx_base.Result.NOT_IMPLEMENTED_ERROR
+        assert self.buffer is not None
         range_checker = self.range_checkers.get(self.type_code, None)
         if range_checker is not None:
             result = range_checker()
@@ -272,6 +280,7 @@ class SerializerState:
             return apx_base.Result.VALUE_TYPE_ERROR
         if self.dynamic_size_type is None and len(self.value) != self.array_len:
             return apx_base.Result.VALUE_LENGTH_ERROR
+        assert self.type_code is not None and self.buffer is not None
         pack_code = self.format_character[self.type_code.value]
         assert pack_code
         fmt_str = f"{self.endianness}{self.array_len}{pack_code}"
@@ -310,9 +319,11 @@ class SerializerState:
             if len(data) != self.array_len:
                 return apx_base.Result.VALUE_LENGTH_ERROR
 
+        assert self.buffer is not None
         return self.buffer.write_bytes(data)
 
     def _pack_bool_value(self) -> apx_base.Result:
+        assert self.buffer is not None
         if isinstance(self.value, (bool, int)):
             self.buffer.data[self.buffer.write_pos] = 1 if self.value else 0
             return apx_base.Result.NO_ERROR
@@ -337,13 +348,15 @@ class SerializerState:
             return apx_base.Result.VALUE_LENGTH_ERROR
         if self.dynamic_size_type is None and len(data) < max_size:
             data.extend(b"\x00" * (max_size - len(data)))
+        assert self.buffer is not None
         return self.buffer.write_bytes(data)
 
     def _write_dynamic_value_to_buffer(self, value: int, size_type: apx_base.SizeType) -> apx_base.Result:
         format_text = SIZE_TYPE_FORMAT[size_type.value]
         max_value = SIZE_TYPE_MAX[size_type.value]
         write_size = apx_base.SIZE_TYPE_SIZE[size_type.value]
-        assert format_text is not None
+        assert format_text is not None and max_value is not None and write_size is not None
+        assert self.buffer is not None
         if value > max_value:
             return apx_base.Result.LENGTH_ERROR
         struct.pack_into(format_text, self.buffer.data, self.buffer.write_pos, value)
@@ -369,9 +382,11 @@ class SerializerState:
         return self.check_value_in_range(apx_base.INT32_MIN, apx_base.INT32_MAX)
 
     def _pack_uint8_value(self) -> None:
+        assert self.buffer is not None
         self.buffer.data[self.buffer.write_pos] = self.value
 
-    def _pack_scalar_value(self) -> None:
+    def _pack_scalar_value(self) -> apx_base.Result:
+        assert self.type_code is not None and self.buffer is not None
         pack_code = self.format_character[self.type_code.value]
         assert pack_code
         fmt_str = f"{self.endianness}{pack_code}"

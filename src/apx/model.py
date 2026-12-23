@@ -6,6 +6,7 @@ APX model classes and data structures.
 # the "MIT License Agreement". Please see the LICENSE
 # file that should have been included as part of this package.
 
+from collections.abc import Sequence
 from typing import Any
 import apx.base as apx_base
 
@@ -528,7 +529,7 @@ class DataType:
     APX Data Type representation.
     """
     def __init__(self, name: str, line_number: int | None = None) -> None:
-        self.name: str = name
+        self.name: str = str(name)
         self.line_number: int | None = line_number
         self.dsg: DataSignature = DataSignature()
         self.type_id: int = apx_base.INVALID_ID
@@ -781,7 +782,7 @@ class Node:
         self.require_ports = sorted(self.require_ports, key=lambda item: item.name)
         self.provide_ports = sorted(self.provide_ports, key=lambda item: item.name)
 
-    def _follow_type_references_on_ports(self, ports: list['Port']) -> apx_base.Result:
+    def _follow_type_references_on_ports(self, ports: Sequence['Port']) -> apx_base.Result:
         for port in ports:
             result = port.follow_type_references(self.data_types, self.data_type_map)
             if result != apx_base.NO_ERROR:
@@ -789,7 +790,7 @@ class Node:
                 return result
         return apx_base.NO_ERROR
 
-    def _create_effective_elements_on_ports(self, ports: list['Port']) -> apx_base.Result:
+    def _create_effective_elements_on_ports(self, ports: Sequence['Port']) -> apx_base.Result:
         for port in ports:
             result = port.create_effective_element()
             if result != apx_base.NO_ERROR:
@@ -797,7 +798,7 @@ class Node:
                 return result
         return apx_base.NO_ERROR
 
-    def _derive_proper_init_values_on_ports(self, ports: list['Port']) -> apx_base.Result:
+    def _derive_proper_init_values_on_ports(self, ports: Sequence['Port']) -> apx_base.Result:
         for port in ports:
             result = port.derive_proper_init_value()
             if result != apx_base.NO_ERROR:

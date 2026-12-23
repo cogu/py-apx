@@ -44,6 +44,7 @@ class ReadBuffer:
         if size_type == apx_base.SizeType.UNSUPPORTED:
             return apx_base.Result.INVALID_ARGUMENT_ERROR, None
         length_size = apx_base.SIZE_TYPE_SIZE[size_type.value]
+        assert length_size is not None
         if (self.read_pos + length_size) > self.end_pos:
             return apx_base.Result.BUFFER_BOUNDARY_ERROR, None
         value = struct.unpack_from(DYNAMIC_SIZE_STRUCT[size_type.value], self.data, self.read_pos)
@@ -116,6 +117,8 @@ class DeserializerState:
         """
         Returns True if type_code is a scalar type.
         """
+        if self.type_code is None:
+            return False
         type_code = self.type_code.value
         if apx_base.TypeCode.UINT8.value <= type_code <= apx_base.TypeCode.INT64.value:
             return True
@@ -126,6 +129,8 @@ class DeserializerState:
         """
         Returns True if type_code is a string type.
         """
+        if self.type_code is None:
+            return False
         type_code = self.type_code.value
         return apx_base.TypeCode.CHAR.value <= type_code <= apx_base.TypeCode.CHAR32.value
 
@@ -210,8 +215,9 @@ class DeserializerState:
         if self.array_len == 0:
             self.value = ""
             return apx_base.Result.NO_ERROR
+        assert self.buffer is not None
         result, value = self.buffer.read_bytes(self.array_len)
-        if result != apx_base.Result.NO_ERROR:
+        if result != apx_base.Result.NO_ERROR or value is None:
             return result
         self.value = self.strip_trailing_zeros(value)
         if self.type_code == apx_base.TypeCode.CHAR8:
@@ -236,8 +242,9 @@ class DeserializerState:
         if num_bytes == 0:
             self.value = b""
             return apx_base.Result.NO_ERROR
+        assert self.buffer is not None
         result, value = self.buffer.read_bytes(num_bytes)
-        if result != apx_base.Result.NO_ERROR:
+        if result != apx_base.Result.NO_ERROR or value is None:
             return result
         self.value = bytes(value)
         return apx_base.Result.NO_ERROR
@@ -246,10 +253,13 @@ class DeserializerState:
         """
         Reads scalar value from buffer.
         """
+        assert self.buffer is not None
         if self.type_code == apx_base.TypeCode.UINT8:
             self._unpack_uint8_value()
         else:
-            self._unpack_scalar_value()
+            result = self._unpack_scalar_value()
+            if result != apx_base.Result.NO_ERROR:
+                return result
         self.buffer.read_pos += self.element_size
         return apx_base.Result.NO_ERROR
 
@@ -260,6 +270,7 @@ class DeserializerState:
         if self.array_len == 0:
             self.value = []
             return apx_base.Result.NO_ERROR
+        assert self.type_code is not None and self.buffer is not None
         pack_code = self.format_character[self.type_code.value]
         assert pack_code
         fmt_str = f"{self.endianness}{self.array_len}{pack_code}"
@@ -357,9 +368,11 @@ class DeserializerState:
         return self.check_value_in_range(apx_base.INT64_MIN, apx_base.INT64_MAX)
 
     def _unpack_uint8_value(self) -> None:
+        assert self.buffer is not None
         self.value = self.buffer.data[self.buffer.read_pos]
 
-    def _unpack_scalar_value(self) -> None:
+    def _unpack_scalar_value(self) -> apx_base.Result:
+        assert self.type_code is not None and self.buffer is not None
         pack_code = self.format_character[self.type_code.value]
         assert pack_code
         fmt_str = f"{self.endianness}{pack_code}"
@@ -678,10 +691,11 @@ class Deserializer:
         """
         if array_len > 0:
             if dynamic_size_type is not None:
+                assert self.read_buffer is not None
                 self.state.max_array_len = array_len
                 self.state.dynamic_size_type = dynamic_size_type
                 result, value = self.read_buffer.read_dynamic_value(dynamic_size_type)
-                if result != apx_base.Result.NO_ERROR:
+                if result != apx_base.Result.NO_ERROR or value is None:
                     return result
                 if value > self.state.max_array_len:
                     return apx_base.Result.VALUE_LENGTH_ERROR

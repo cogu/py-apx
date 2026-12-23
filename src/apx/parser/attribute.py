@@ -185,7 +185,7 @@ class AttributeParser(BaseParser):
 
     @property
     def _is_initializer_list(self) -> bool:
-        return bool(self.state is not None and self.state.parent is not None)
+        return self.state is not None and self.state.parent is not None
 
     def _parse_single_port_attribute(self, attr: apx_model.PortAttributes) -> apx_base.Result:
         self.state = AttributeParseState()
