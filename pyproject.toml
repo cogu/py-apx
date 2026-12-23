@@ -1,6 +1,6 @@
 [project]
 name = "py-apx"
-version = "0.5.1"
+dynamic = ["version"]
 description = "A framework for sending AUTOSAR signal data to non-AUTOSAR applications"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -31,6 +31,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.dynamic]
+version = {attr = "apx._version.__version__"}
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

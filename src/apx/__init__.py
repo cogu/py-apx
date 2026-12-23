@@ -1,4 +1,5 @@
 """Python APX"""
+from apx._version import __version__
 from apx.base import Node, RequirePort, ProvidePort, DataType
 from apx.exception import (
     ParseError,
@@ -28,6 +29,7 @@ from apx.generator import (
 from apx.writer import Writer
 
 __all__ = [
+    "__version__",
     "Client",
     "GeneratedFiles",
     "GeneratorConfig",
