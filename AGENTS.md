@@ -117,6 +117,12 @@ Running pylint:
 pylint src
 ```
 
+Running type checks with pyrefly:
+
+```bash
+./run_pyrefly.sh
+```
+
 
 Validating examples:
 

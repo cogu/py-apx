@@ -14,6 +14,7 @@ dev = [
     "build",
     "flake8",
     "pylint",
+    "pyrefly",
     "pytest",
     "twine",
 ]
@@ -42,3 +43,6 @@ addopts = ["-p", "no:anyio"]
 [project.urls]
 Homepage = "https://github.com/cogu/py-apx"
 Issues = "https://github.com/cogu/py-apx/issues"
+
+[tool.pyrefly]
+search-path = ["src", ".", "dev_utils"]
