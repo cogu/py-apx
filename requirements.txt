@@ -1,1 +1,2 @@
-cfile==0.4.0
+cfile >= 0.5.3
+autosar >= 0.5.13

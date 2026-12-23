@@ -238,6 +238,12 @@ On Linux:
 ./run_flake.sh
 ```
 
+## Running Type Checks (pyrefly)
+
+```bash
+./run_pyrefly.sh
+```
+
 ## Validating Examples
 
 Validate all documentation and example scripts:

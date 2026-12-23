@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
 
     steps:
     - name: Checkout
@@ -27,12 +27,22 @@ jobs:
         python-version: ${{ matrix.python-version }}
     - name: Install dependencies
       run: |
+        pip install "cfile @ git+https://github.com/cogu/cfile.git@v0.5.3"
+        pip install "autosar @ git+https://github.com/cogu/autosar.git@v0.5.13"
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
     - name: Run unit tests
       run: |
         python -m unittest discover -v -s ./tests -p "test_*.py"
+    - name: Validate examples
+      run: |
+        ./validate_examples.sh
     - name: Lint with flake8
       uses: py-actions/flake8@v2
       with:
         max-line-length: "120"
         path: "src"
+    - name: Type check with pyrefly
+      if: matrix.python-version == '3.12'
+      run: |
+        pip install --editable ".[dev]"
+        ./run_pyrefly.sh
