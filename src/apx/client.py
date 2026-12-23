@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import threading
 import time
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, overload
 
 import apx.base as apx_base
 import apx.model as apx_model
@@ -526,6 +526,24 @@ class Client:  # pylint: disable=too-many-public-methods
                     raise ValueError(f"port '{ni.name}.{port_name}' is a provide port, not a require port")
                 table.require_data[port.port_id] = fn
 
+    @overload
+    def on_port(
+        self,
+        port_name: str,
+        callback: None = None,
+        *,
+        node: str | None = None,
+    ) -> Callable[[Callable[[Any], None]], Callable[[Any], None]]: ...
+
+    @overload
+    def on_port(
+        self,
+        port_name: str,
+        callback: Callable[[Any], None],
+        *,
+        node: str | None = None,
+    ) -> None: ...
+
     def on_port(
         self,
         port_name: str,
@@ -621,6 +639,33 @@ class Client:  # pylint: disable=too-many-public-methods
                     table.require_count[port.port_id] = fn
                 else:
                     table.provide_count[port.port_id] = fn
+
+    @overload
+    def on_port_count(
+        self,
+        port_or_callback: Callable[[PortInstance, int], None],
+        callback: None = None,
+        *,
+        node: str | None = None,
+    ) -> Callable[[PortInstance, int], None]: ...
+
+    @overload
+    def on_port_count(
+        self,
+        port_or_callback: str,
+        callback: None = None,
+        *,
+        node: str | None = None,
+    ) -> Callable[[Callable[[int], None]], Callable[[int], None]]: ...
+
+    @overload
+    def on_port_count(
+        self,
+        port_or_callback: str,
+        callback: Callable[[int], None],
+        *,
+        node: str | None = None,
+    ) -> None: ...
 
     def on_port_count(
         self,

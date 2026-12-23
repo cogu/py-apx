@@ -69,7 +69,12 @@ class TestTcpConnection(unittest.TestCase):
         accepted_ids: list[int] = []
 
         fm = FileManager(header_size=32)
-        fm.on_connected = lambda cid: (accepted_ids.append(cid), connected_event.set())
+
+        def on_connected(cid: int) -> None:
+            accepted_ids.append(cid)
+            connected_event.set()
+
+        fm.on_connected = on_connected
         local_file = fm.create_local_file(FileInfo(name="TcpNode.out", size=4))
 
         def server_worker() -> None:

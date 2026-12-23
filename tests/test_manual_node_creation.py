@@ -4,6 +4,7 @@ Unit tests for manual node creation and translation to apx.model.Node using Node
 # pylint: disable=missing-class-docstring, missing-function-docstring
 import os
 import sys
+from typing import Any, cast
 import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../src')))
@@ -47,6 +48,7 @@ class TestNodeCreation(unittest.TestCase):
         model_port = model_node.require_ports[0]
         self.assertIsInstance(model_port, apx_model.RequirePort)
         self.assertEqual(model_port.name, 'U8Signal')
+        assert model_port.effective_element is not None
         self.assertEqual(model_port.effective_element.type_code, apx_base.TypeCode.UINT8)
         self.assertEqual(model_port.proper_init_value, 255)
 
@@ -61,6 +63,7 @@ class TestNodeCreation(unittest.TestCase):
         model_port = model_node.provide_ports[0]
         self.assertIsInstance(model_port, apx_model.ProvidePort)
         self.assertEqual(model_port.name, 'DemoSignal')
+        assert model_port.effective_element is not None
         self.assertEqual(model_port.effective_element.type_code, apx_base.TypeCode.UINT8)
         self.assertEqual(model_port.effective_element.lower_limit, 0)
         self.assertEqual(model_port.effective_element.upper_limit, 15)
@@ -79,10 +82,12 @@ class TestNodeCreation(unittest.TestCase):
 
         model_type = model_node.data_types[0]
         self.assertEqual(model_type.name, 'VehicleSpeed_T')
+        assert model_type.data_element is not None
         self.assertEqual(model_type.data_element.type_code, apx_base.TypeCode.UINT16)
 
         model_port = model_node.require_ports[0]
         self.assertEqual(model_port.name, 'VehicleSpeed')
+        assert model_port.effective_element is not None
         self.assertEqual(model_port.effective_element.type_code, apx_base.TypeCode.UINT16)
         self.assertEqual(model_port.proper_init_value, 65535)
 
@@ -114,11 +119,14 @@ class TestNodeCreation(unittest.TestCase):
         model_node = parser.from_base_node(base_node)
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         coords_port = model_node.provide_ports[0]
+        assert coords_port.effective_element is not None
+        assert coords_port.effective_element.elements is not None
         self.assertEqual(coords_port.effective_element.type_code, apx_base.TypeCode.RECORD)
         self.assertEqual(len(coords_port.effective_element.elements), 2)
         self.assertEqual(coords_port.proper_init_value, {'X': 100, 'Y': 200})
 
         values_port = model_node.require_ports[0]
+        assert values_port.effective_element is not None
         self.assertEqual(values_port.effective_element.type_code, apx_base.TypeCode.UINT8)
         self.assertTrue(values_port.effective_element.is_array)
         self.assertEqual(values_port.effective_element.array_len, 4)
@@ -179,7 +187,7 @@ class TestNodeCreation(unittest.TestCase):
     def test_non_base_node_raises_type_error(self):
         parser = NodeParser()
         with self.assertRaises(TypeError):
-            parser.from_base_node("not a node")
+            parser.from_base_node(cast(Any, "not a node"))
 
     def _create_unsorted_model_node(self) -> apx_model.Node:
         node = apx_model.Node('TestNode')

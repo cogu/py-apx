@@ -91,6 +91,7 @@ T"Percentage_T"C
         self.assertEqual(data_type.name, 'Percentage_T')
         self.assertFalse(data_type.has_attributes)
         data_element = data_type.dsg.element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.UINT8)
         self.assertFalse(data_element.has_limits)
 
@@ -106,6 +107,7 @@ T"OnOff_T"C(0,3)
         self.assertEqual(data_type.name, 'OnOff_T')
         self.assertFalse(data_type.has_attributes)
         data_element = data_type.dsg.element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.UINT8)
         self.assertTrue(data_element.has_limits)
         self.assertEqual(data_element.lower_limit, 0)
@@ -123,10 +125,12 @@ T"OnOff_T"C(0,3):VT("OnOff_Off", "OnOff_On", "OnOff_Error", "OnOff_NotAvailable"
         self.assertEqual(data_type.name, 'OnOff_T')
         self.assertEqual(data_type.line_number, 3)
         data_element = data_type.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.UINT8)
         self.assertTrue(data_element.has_limits)
         self.assertTrue(data_type.has_attributes)
         attr = data_type.attributes
+        assert attr is not None
         self.assertEqual(len(attr.computations), 1)
         computation = attr.computations[0]
         self.assertIsInstance(computation, apx_model.ValueTable)
@@ -150,6 +154,7 @@ R"FuelLevel"C
         self.assertEqual(port.line_number, 3)
         self.assertFalse(port.has_attributes)
         data_element = port.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.UINT8)
 
     def test_parse_require_port_declaration_u8_array_no_init(self):
@@ -164,6 +169,7 @@ R"DataPoints"C[8]
         self.assertEqual(port.name, 'DataPoints')
         self.assertEqual(port.line_number, 3)
         data_element = port.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.UINT8)
         self.assertTrue(data_element.is_array)
         self.assertEqual(data_element.array_len, 8)
@@ -180,6 +186,7 @@ R"FuelLevel"C:=255
         self.assertEqual(port.name, 'FuelLevel')
         self.assertTrue(port.has_attributes)
         attributes = port.attributes
+        assert attributes is not None
         self.assertEqual(attributes.init_value, 255)
 
     def test_parse_require_port_declaration_u8_with_range(self):
@@ -193,12 +200,14 @@ R"Value"C(0,3):=3
         port = node.require_ports[0]
         self.assertEqual(port.name, 'Value')
         data_element = port.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.UINT8)
         self.assertTrue(data_element.has_limits)
         self.assertEqual(data_element.lower_limit, 0)
         self.assertEqual(data_element.upper_limit, 3)
         self.assertTrue(port.has_attributes)
         attributes = port.attributes
+        assert attributes is not None
         self.assertEqual(attributes.init_value, 3)
 
     def test_parse_require_port_declaration_u8_ref_no_init(self):
@@ -214,8 +223,11 @@ R"FuelLevel2"T[0]
         port = node.require_ports[0]
         self.assertEqual(port.name, 'FuelLevel1')
         data_element = port.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
         data_type = data_element.typeref
+        assert isinstance(data_type, apx_model.DataType)
+        assert data_type.data_element is not None
         self.assertEqual(data_type.name, "Percentage_T")
         self.assertEqual(data_type.data_element.type_code, apx_base.TypeCode.UINT8)
 
@@ -231,8 +243,10 @@ R"UInt8Port"T[0]:=3
         port = node.require_ports[0]
         self.assertEqual(port.name, 'UInt8Port')
         data_element = port.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
         data_type = data_element.typeref
+        assert isinstance(data_type, apx_model.DataType)
         self.assertEqual(data_type.name, "Type_T")
 
     def test_parse_record_notification_t(self):
@@ -246,6 +260,7 @@ T"Notification_T"{"ID"C(0,127)"Stat"C(0,3)"Type"C(0,7)}
         data_type = node.data_types[0]
         self.assertEqual(data_type.name, 'Notification_T')
         data_element = data_type.data_element
+        assert data_element is not None and data_element.elements is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.RECORD)
         child_element = data_element.elements[0]
         self.assertEqual(child_element.name, "ID")
@@ -278,6 +293,7 @@ P"U8Signal"C:Q[10]
         port = node.provide_ports[0]
         self.assertEqual(port.name, "U8Signal")
         attr = port.attributes
+        assert attr is not None
         self.assertTrue(attr.is_queued)
         self.assertEqual(attr.queue_length, 10)
 
@@ -291,6 +307,7 @@ P"CharSignal"a
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         data_element = port.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.CHAR)
 
     def test_parse_char_array(self):
@@ -303,6 +320,7 @@ P"CharSignal"a[10]
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         data_element = port.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.CHAR)
         self.assertTrue(data_element.is_array)
         self.assertEqual(data_element.array_len, 10)
@@ -317,6 +335,7 @@ P"CharSignal"a[10]:=""
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         data_element = port.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.CHAR)
         self.assertTrue(data_element.is_array)
         self.assertEqual(data_element.array_len, 10)
@@ -331,6 +350,7 @@ P"CharSignal"A
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         data_element = port.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.CHAR8)
         self.assertFalse(data_element.is_array)
 
@@ -351,20 +371,27 @@ R"RecordPort"T[2]:={3,7}
         port = node.require_ports[0]
         self.assertEqual(port.name, 'RecordPort')
         data_element = port.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
         data_type = data_element.typeref
+        assert isinstance(data_type, apx_model.DataType)
+        assert data_type.data_element is not None and data_type.data_element.elements is not None
         self.assertEqual(data_type.name, "RecordType_T")
         child_element = data_type.data_element.elements[0]
         self.assertEqual(child_element.name, "First")
         self.assertEqual(child_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
         ref_child_type = child_element.typeref
+        assert isinstance(ref_child_type, apx_model.DataType)
         ref_child_element = ref_child_type.data_element
+        assert ref_child_element is not None
         self.assertEqual(ref_child_element.type_code, apx_base.TypeCode.UINT8)
         child_element = data_type.data_element.elements[1]
         self.assertEqual(child_element.name, "Second")
         self.assertEqual(child_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
         ref_child_type = child_element.typeref
+        assert isinstance(ref_child_type, apx_model.DataType)
         ref_child_element = ref_child_type.data_element
+        assert ref_child_element is not None
         self.assertEqual(ref_child_element.type_code, apx_base.TypeCode.UINT8)
 
     def test_record_of_records(self):
@@ -380,10 +407,13 @@ R"RecordPort"T[2]:={ {3,0xFFFF}, {0xFFFF, 0xFFFFFFFF} }
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.require_ports[0]
         data_element = port.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
         self.assertFalse(data_element.is_array)
         data_type = data_element.typeref
+        assert isinstance(data_type, apx_model.DataType)
         ref_data_element = data_type.data_element
+        assert ref_data_element is not None
         self.assertEqual(ref_data_element.type_code, apx_base.TypeCode.RECORD)
 
     def test_array_of_records_using_type_ref(self):
@@ -397,11 +427,14 @@ R"RecordPort"T[0][2]:={ {0xFFFF, 0}, {0xFFFF, 0} }
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.require_ports[0]
         data_element = port.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
         self.assertTrue(data_element.is_array)
         self.assertEqual(data_element.array_len, 2)
         data_type = data_element.typeref
+        assert isinstance(data_type, apx_model.DataType)
         ref_data_element = data_type.data_element
+        assert ref_data_element is not None
         self.assertEqual(ref_data_element.type_code, apx_base.TypeCode.RECORD)
 
     def test_recursive_follow_typeref_by_id(self):
@@ -418,15 +451,20 @@ R"UserInfo"T[2]
         port = node.require_ports[0]
         self.assertEqual(port.line_number, 6)
         port_data_element = port.data_element
+        assert port_data_element is not None
         self.assertEqual(port_data_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
+        assert isinstance(port_data_element.typeref, apx_model.DataType)
         data_element = port_data_element.typeref.data_element
+        assert data_element is not None and data_element.elements is not None
 
         self.assertEqual(data_element.type_code, apx_base.TypeCode.RECORD)
         child_element = data_element.elements[0]
         self.assertEqual(child_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
         self.assertEqual(child_element.name, "UserName")
         datatype = child_element.typeref
+        assert isinstance(datatype, apx_model.DataType)
         grand_child_element = datatype.data_element
+        assert grand_child_element is not None
         self.assertEqual(grand_child_element.type_code, apx_base.TypeCode.CHAR)
         self.assertEqual(grand_child_element.array_len, 20)
 
@@ -434,7 +472,9 @@ R"UserInfo"T[2]
         self.assertEqual(child_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
         self.assertEqual(child_element.name, "UserId")
         datatype = child_element.typeref
+        assert isinstance(datatype, apx_model.DataType)
         grand_child_element = datatype.data_element
+        assert grand_child_element is not None
         self.assertEqual(grand_child_element.type_code, apx_base.TypeCode.UINT32)
         self.assertFalse(grand_child_element.is_array)
 
@@ -450,8 +490,11 @@ R"FuelLevel"T["Percentage_T"]
         port = node.require_ports[0]
         self.assertEqual(port.line_number, 4)
         port_data_element = port.data_element
+        assert port_data_element is not None
         self.assertEqual(port_data_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
+        assert isinstance(port_data_element.typeref, apx_model.DataType)
         data_element = port_data_element.typeref.data_element
+        assert data_element is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.UINT8)
 
     def test_recursive_follow_typeref_by_name(self):
@@ -468,17 +511,22 @@ R"UserInfo"T["UserInfo_T"]
         port = node.require_ports[0]
         self.assertEqual(port.line_number, 6)
         port_data_element = port.data_element
+        assert port_data_element is not None
         self.assertEqual(port_data_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
         port_data_type = port_data_element.typeref
+        assert isinstance(port_data_type, apx_model.DataType)
         self.assertEqual(port_data_type.name, "UserInfo_T")
         data_element = port_data_type.data_element
+        assert data_element is not None and data_element.elements is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.RECORD)
 
         child_element = data_element.elements[0]
         self.assertEqual(child_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
         self.assertEqual(child_element.name, "UserName")
         datatype = child_element.typeref
+        assert isinstance(datatype, apx_model.DataType)
         grand_child_element = datatype.data_element
+        assert grand_child_element is not None
         self.assertEqual(grand_child_element.type_code, apx_base.TypeCode.CHAR)
         self.assertEqual(grand_child_element.array_len, 20)
 
@@ -486,7 +534,9 @@ R"UserInfo"T["UserInfo_T"]
         self.assertEqual(child_element.type_code, apx_base.TypeCode.TYPE_REF_PTR)
         self.assertEqual(child_element.name, "UserId")
         datatype = child_element.typeref
+        assert isinstance(datatype, apx_model.DataType)
         grand_child_element = datatype.data_element
+        assert grand_child_element is not None
         self.assertEqual(grand_child_element.type_code, apx_base.TypeCode.UINT32)
         self.assertFalse(grand_child_element.is_array)
 
@@ -735,6 +785,7 @@ P"Signal"C
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         effective_element = port.effective_element
+        assert effective_element is not None
         self.assertEqual(effective_element.type_code, apx_base.TypeCode.UINT8)
         self.assertFalse(effective_element.has_limits)
         self.assertFalse(effective_element.is_array)
@@ -750,6 +801,7 @@ P"Signal"T[0]
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         effective_element = port.effective_element
+        assert effective_element is not None
         self.assertEqual(effective_element.type_code, apx_base.TypeCode.UINT8)
         self.assertFalse(effective_element.has_limits)
         self.assertFalse(effective_element.is_array)
@@ -764,6 +816,7 @@ P"Signal"C(0,7)
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         effective_element = port.effective_element
+        assert effective_element is not None
         self.assertEqual(effective_element.type_code, apx_base.TypeCode.UINT8)
         self.assertTrue(effective_element.has_limits)
         self.assertEqual(effective_element.lower_limit, 0)
@@ -781,6 +834,7 @@ P"Signal"T[0]
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         effective_element = port.effective_element
+        assert effective_element is not None
         self.assertEqual(effective_element.type_code, apx_base.TypeCode.UINT8)
         self.assertTrue(effective_element.has_limits)
         self.assertEqual(effective_element.lower_limit, 0)
@@ -798,6 +852,7 @@ P"Signal"T[0]
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         effective_element = port.effective_element
+        assert effective_element is not None
         self.assertEqual(effective_element.type_code, apx_base.TypeCode.UINT8)
         self.assertTrue(effective_element.has_limits)
         self.assertEqual(effective_element.lower_limit, 0)
@@ -816,6 +871,7 @@ P"Signal"T[0][12]
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         effective_element = port.effective_element
+        assert effective_element is not None
         self.assertEqual(effective_element.type_code, apx_base.TypeCode.UINT8)
         self.assertTrue(effective_element.has_limits)
         self.assertEqual(effective_element.lower_limit, 0)
@@ -834,6 +890,7 @@ P"Signal"T[0]
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         effective_element = port.effective_element
+        assert effective_element is not None
         self.assertEqual(effective_element.type_code, apx_base.TypeCode.UINT8)
         self.assertTrue(effective_element.has_limits)
         self.assertEqual(effective_element.lower_limit, 0)
@@ -853,6 +910,7 @@ P"Signal"T[0][120*]
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         effective_element = port.effective_element
+        assert effective_element is not None
         self.assertEqual(effective_element.type_code, apx_base.TypeCode.UINT8)
         self.assertTrue(effective_element.has_limits)
         self.assertEqual(effective_element.lower_limit, 0)
@@ -872,6 +930,7 @@ P"Signal"T[0]
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         effective_element = port.effective_element
+        assert effective_element is not None
         self.assertEqual(effective_element.type_code, apx_base.TypeCode.RECORD)
         self.assertFalse(effective_element.has_limits)
         self.assertTrue(effective_element.is_array)
@@ -889,6 +948,7 @@ P"Signal"T[0][50*]
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         effective_element = port.effective_element
+        assert effective_element is not None
         self.assertEqual(effective_element.type_code, apx_base.TypeCode.RECORD)
         self.assertFalse(effective_element.has_limits)
         self.assertTrue(effective_element.is_array)
@@ -908,15 +968,18 @@ P"Signal"T["Type_T"][4]
         self.assertEqual(parser.result, apx_base.Result.NO_ERROR)
         port = node.provide_ports[0]
         effective_element = port.effective_element
+        assert effective_element is not None
         self.assertEqual(effective_element.type_code, apx_base.TypeCode.RECORD)
         self.assertFalse(effective_element.has_limits)
         self.assertTrue(effective_element.is_array)
         self.assertFalse(effective_element.is_dynamic_array)
         self.assertEqual(effective_element.array_len, 4)
+        assert effective_element.elements is not None
         self.assertEqual(len(effective_element.elements), 2)
         self.assertEqual(effective_element.elements[0].name, "Point")
         self.assertEqual(effective_element.elements[1].name, "Color")
         child_element = effective_element.elements[0]
+        assert child_element.elements is not None
         self.assertEqual(child_element.type_code, apx_base.TypeCode.RECORD)
         self.assertEqual(len(child_element.elements), 2)
         grand_child_element = child_element.elements[0]
@@ -926,6 +989,7 @@ P"Signal"T["Type_T"][4]
         self.assertEqual(grand_child_element.name, "Y")
         self.assertEqual(grand_child_element.type_code, apx_base.TypeCode.UINT8)
         child_element = effective_element.elements[1]
+        assert child_element.elements is not None
         self.assertEqual(child_element.type_code, apx_base.TypeCode.RECORD)
         self.assertEqual(len(child_element.elements), 3)
         grand_child_element = child_element.elements[0]

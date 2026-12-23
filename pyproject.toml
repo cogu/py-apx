@@ -45,7 +45,7 @@ Homepage = "https://github.com/cogu/py-apx"
 Issues = "https://github.com/cogu/py-apx/issues"
 
 [tool.pyrefly]
-search-path = ["src", ".", "dev_utils"]
+search-path = ["src", ".", "dev_utils", "tests/integration"]
 
 [tool.pyrefly.errors]
 unnecessary-type-conversion = false

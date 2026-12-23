@@ -62,13 +62,13 @@ class TestClient(unittest.TestCase):
             published[cmd.file_info.name] = cmd.file_info.address
 
         # Open client's .apx and .out files
+        assert client.node is not None
         for name in (f"{client.node.name}.apx", f"{client.node.name}.out"):
             if name in published:
                 conn.receive_command(OpenFileCmd(address=published[name]))
                 conn.pop_next_message()  # consume initial snapshot
 
         # Server publishes .cout, .cin, .in
-        assert client.node is not None
         server_addrs: dict[str, int] = {}
         if client.node.node_data.cout_size > 0:
             addr = PORT_COUNT_ADDRESS_START

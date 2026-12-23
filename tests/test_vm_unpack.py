@@ -22,7 +22,7 @@ def compile_port(apx_text: str, is_pack: bool = False) -> bytes:
     compiler = Compiler()
     prog_type = apx_vm_base.ProgramType.PACK if is_pack else apx_vm_base.ProgramType.UNPACK
     result, program = compiler.compile_port(port, prog_type)
-    assert result == apx_base.NO_ERROR
+    assert result == apx_base.NO_ERROR and program is not None
     return bytes(program)
 
 

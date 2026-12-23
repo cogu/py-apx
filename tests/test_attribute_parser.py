@@ -22,6 +22,7 @@ class TestPortAttributeParser(unittest.TestCase):
         parser = AttributeParser()
         result, attr = parser.parse_port_attributes('=0')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertEqual(attr.init_value, 0)
 
@@ -31,6 +32,7 @@ class TestPortAttributeParser(unittest.TestCase):
         self.assertEqual(result, apx_base.Result.PARSE_ERROR)
         result, attr = parser.parse_port_attributes('=-1')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertEqual(attr.init_value, -1)
 
@@ -38,10 +40,12 @@ class TestPortAttributeParser(unittest.TestCase):
         parser = AttributeParser()
         result, attr = parser.parse_port_attributes('=0xffffffff')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertEqual(attr.init_value, 0xffffffff)
         result, attr = parser.parse_port_attributes('=0xFFFFFFFF')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertEqual(attr.init_value, 0xffffffff)
 
@@ -49,10 +53,12 @@ class TestPortAttributeParser(unittest.TestCase):
         parser = AttributeParser()
         result, attr = parser.parse_port_attributes('=0x7fffffff')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertEqual(attr.init_value, 0x7fffffff)
         result, attr = parser.parse_port_attributes('=2147483647')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertEqual(attr.init_value, 0x7fffffff)
 
@@ -60,10 +66,12 @@ class TestPortAttributeParser(unittest.TestCase):
         parser = AttributeParser()
         result, attr = parser.parse_port_attributes('=-0x7fffffff')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertEqual(attr.init_value, -0x7fffffff)
         result, attr = parser.parse_port_attributes('=-2147483647')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertEqual(attr.init_value, -2147483647)
 
@@ -71,6 +79,7 @@ class TestPortAttributeParser(unittest.TestCase):
         parser = AttributeParser()
         result, attr = parser.parse_port_attributes('={3, 4}')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertIsInstance(attr.init_value, list)
         self.assertEqual(len(attr.init_value), 2)
@@ -81,6 +90,7 @@ class TestPortAttributeParser(unittest.TestCase):
         parser = AttributeParser()
         result, attr = parser.parse_port_attributes('={ {1, 2}, {3,4} }')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertIsInstance(attr.init_value, list)
         self.assertEqual(len(attr.init_value), 2)
@@ -93,6 +103,7 @@ class TestPortAttributeParser(unittest.TestCase):
         parser = AttributeParser()
         result, attr = parser.parse_port_attributes('={}')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertIsInstance(attr.init_value, list)
         self.assertEqual(len(attr.init_value), 0)
@@ -101,6 +112,7 @@ class TestPortAttributeParser(unittest.TestCase):
         parser = AttributeParser()
         result, attr = parser.parse_port_attributes('={3, {}}')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertIsInstance(attr.init_value, list)
         self.assertEqual(len(attr.init_value), 2)
@@ -112,6 +124,7 @@ class TestPortAttributeParser(unittest.TestCase):
         parser = AttributeParser()
         result, attr = parser.parse_port_attributes('=""')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertEqual(attr.init_value, "")
 
@@ -119,6 +132,7 @@ class TestPortAttributeParser(unittest.TestCase):
         parser = AttributeParser()
         result, attr = parser.parse_port_attributes('="\u00c4\u00c5\u00d6"')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertEqual(attr.init_value, "\u00c4\u00c5\u00d6")
 
@@ -126,6 +140,7 @@ class TestPortAttributeParser(unittest.TestCase):
         parser = AttributeParser()
         result, attr = parser.parse_port_attributes('P')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertFalse(attr.has_init_value)
         self.assertTrue(attr.is_parameter)
 
@@ -133,6 +148,7 @@ class TestPortAttributeParser(unittest.TestCase):
         parser = AttributeParser()
         result, attr = parser.parse_port_attributes('Q[4]')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertFalse(attr.has_init_value)
         self.assertEqual(attr.queue_length, 4)
 
@@ -140,6 +156,7 @@ class TestPortAttributeParser(unittest.TestCase):
         parser = AttributeParser()
         result, attr = parser.parse_port_attributes('={7, ""}, P')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
+        assert attr is not None
         self.assertTrue(attr.has_init_value)
         self.assertTrue(attr.is_parameter)
 

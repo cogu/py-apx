@@ -93,6 +93,7 @@ class TestV12UpgradeHelper(unittest.TestCase):
         node = NodeParser().loads(V12_PURE_ASCII, auto_upgrade=True, warn_stream=silent_buf)
         self.assertEqual(silent_buf.getvalue(), "")
         self.assertEqual(node.name, "LegacyNode")
+        assert node.require_ports[0].effective_element is not None
         self.assertEqual(node.require_ports[0].effective_element.type_code, TypeCode.CHAR)
 
     def test_v12_utf8_initializer_detects_and_converts_a_to_A(self):

@@ -5,6 +5,7 @@ Unit tests for APX writer
 import os
 import sys
 import tempfile
+from typing import Any, cast
 import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../src')))
@@ -314,7 +315,7 @@ class TestWriterVersionAndErrors(unittest.TestCase):
     def test_invalid_node_type(self):
         writer = Writer()
         with self.assertRaises(TypeError):
-            writer.write_str("NotANode")
+            writer.write_str(cast(Any, "NotANode"))
 
 
 class TestWriterRoundtrip(unittest.TestCase):

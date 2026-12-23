@@ -645,6 +645,8 @@ class TestSignatureParserRecord(unittest.TestCase):
         result = parser.parse_signature('{\"ID\"C(0,127)\"Stat\"C(0,3)\"Type\"C(0,7)}')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
         data_element = parser.take_data_element()
+        self.assertIsInstance(data_element, apx_model.DataElement)
+        assert data_element.elements is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.RECORD)
         self.assertEqual(len(data_element.elements), 3)
         child_element = data_element.elements[0]
@@ -666,9 +668,12 @@ class TestSignatureParserRecord(unittest.TestCase):
         result = parser.parse_signature(signature)
         self.assertEqual(result, apx_base.Result.NO_ERROR)
         data_element = parser.take_data_element()
+        self.assertIsInstance(data_element, apx_model.DataElement)
+        assert data_element.elements is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.RECORD)
         self.assertEqual(len(data_element.elements), 2)
         child_element = data_element.elements[0]
+        assert child_element.elements is not None
         self.assertEqual(child_element.type_code, apx_base.TypeCode.RECORD)
         self.assertEqual(child_element.name, "Notification1")
         grand_child = child_element.elements[0]
@@ -678,6 +683,7 @@ class TestSignatureParserRecord(unittest.TestCase):
         self.assertEqual(grand_child.type_code, apx_base.TypeCode.UINT8)
         self.assertEqual(grand_child.name, "Stat1")
         child_element = data_element.elements[1]
+        assert child_element.elements is not None
         self.assertEqual(child_element.type_code, apx_base.TypeCode.RECORD)
         self.assertEqual(child_element.name, "Notification2")
         grand_child = child_element.elements[0]
@@ -692,6 +698,8 @@ class TestSignatureParserRecord(unittest.TestCase):
         result = parser.parse_signature('{\"Name\"a[32]\"ID\"S}')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
         data_element = parser.take_data_element()
+        self.assertIsInstance(data_element, apx_model.DataElement)
+        assert data_element.elements is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.RECORD)
         self.assertEqual(len(data_element.elements), 2)
         child_element = data_element.elements[0]
@@ -712,6 +720,8 @@ class TestSignatureParserRecord(unittest.TestCase):
         result = parser.parse_signature('{"Id"S"Status"b}[50*]')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
         data_element = parser.take_data_element()
+        self.assertIsInstance(data_element, apx_model.DataElement)
+        assert data_element.elements is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.RECORD)
         self.assertTrue(data_element.is_array)
         self.assertTrue(data_element.is_dynamic_array)
@@ -732,6 +742,7 @@ class TestSignatureParserTypeRef(unittest.TestCase):
         result = parser.parse_signature('T[0]')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
         data_element = parser.take_data_element()
+        self.assertIsInstance(data_element, apx_model.DataElement)
         self.assertEqual(data_element.type_code, apx_base.TypeCode.TYPE_REF_ID)
         self.assertFalse(data_element.is_array)
         self.assertEqual(data_element.typeref, 0)
@@ -741,6 +752,7 @@ class TestSignatureParserTypeRef(unittest.TestCase):
         result = parser.parse_signature('T[2][8]')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
         data_element = parser.take_data_element()
+        self.assertIsInstance(data_element, apx_model.DataElement)
         self.assertEqual(data_element.type_code, apx_base.TypeCode.TYPE_REF_ID)
         self.assertTrue(data_element.is_array)
         self.assertFalse(data_element.is_dynamic_array)
@@ -752,6 +764,7 @@ class TestSignatureParserTypeRef(unittest.TestCase):
         result = parser.parse_signature('T["TypeName"]')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
         data_element = parser.take_data_element()
+        self.assertIsInstance(data_element, apx_model.DataElement)
         self.assertEqual(data_element.type_code, apx_base.TypeCode.TYPE_REF_NAME)
         self.assertFalse(data_element.is_array)
         self.assertEqual(data_element.typeref, "TypeName")
@@ -761,6 +774,8 @@ class TestSignatureParserTypeRef(unittest.TestCase):
         result = parser.parse_signature('{"First"T[0]"Second"T[1]}')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
         data_element = parser.take_data_element()
+        self.assertIsInstance(data_element, apx_model.DataElement)
+        assert data_element.elements is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.RECORD)
         self.assertFalse(data_element.is_array)
         self.assertEqual(len(data_element.elements), 2)
@@ -780,6 +795,8 @@ class TestSignatureParserTypeRef(unittest.TestCase):
         result = parser.parse_signature('{"First"T["Type1"]"Second"T["Type2"]}')
         self.assertEqual(result, apx_base.Result.NO_ERROR)
         data_element = parser.take_data_element()
+        self.assertIsInstance(data_element, apx_model.DataElement)
+        assert data_element.elements is not None
         self.assertEqual(data_element.type_code, apx_base.TypeCode.RECORD)
         self.assertFalse(data_element.is_array)
         self.assertEqual(len(data_element.elements), 2)

@@ -34,6 +34,7 @@ class TestDataElements(unittest.TestCase):
 
     def test_create_record_uint8_uint16(self):
         data_element = apx_model.DataElement(apx_base.TypeCode.RECORD)
+        assert data_element.elements is not None
         data_element.elements.append(apx_model.DataElement(apx_base.TypeCode.UINT8))
         data_element.elements.append(apx_model.DataElement(apx_base.TypeCode.UINT16))
         self.assertEqual(data_element.type_code, apx_base.TypeCode.RECORD)

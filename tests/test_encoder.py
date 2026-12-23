@@ -15,72 +15,72 @@ class TestVMProgram(unittest.TestCase):
 
     def test_encode_instruction_pack_uint8(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.PACK, apx.vm.base.Variant.UINT8, False)
+        program.encode_instruction(apx.vm.base.OpCode.PACK, apx.vm.base.Variant.UINT8, False)
         self.assertEqual(0b0, program.buffer[0])
 
     def test_encode_instruction_pack_uint16(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.PACK, apx.vm.base.Variant.UINT16, False)
+        program.encode_instruction(apx.vm.base.OpCode.PACK, apx.vm.base.Variant.UINT16, False)
         self.assertEqual(0b1, program.buffer[0])
 
     def test_encode_instruction_pack_uint32(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.PACK, apx.vm.base.Variant.UINT32, False)
+        program.encode_instruction(apx.vm.base.OpCode.PACK, apx.vm.base.Variant.UINT32, False)
         self.assertEqual(0b10, program.buffer[0])
 
     def test_encode_instruction_pack_uint64(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.PACK, apx.vm.base.Variant.UINT64, False)
+        program.encode_instruction(apx.vm.base.OpCode.PACK, apx.vm.base.Variant.UINT64, False)
         self.assertEqual(0b11, program.buffer[0])
 
     def test_encode_instruction_pack_uint8_array(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.PACK, apx.vm.base.Variant.UINT8, True)
+        program.encode_instruction(apx.vm.base.OpCode.PACK, apx.vm.base.Variant.UINT8, True)
         self.assertEqual(0b10000000, program.buffer[0])
 
     def test_encode_instruction_pack_record(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.PACK, apx.vm.base.Variant.RECORD, False)
+        program.encode_instruction(apx.vm.base.OpCode.PACK, apx.vm.base.Variant.RECORD, False)
         self.assertEqual(0b00001010, program.buffer[0])
 
     def test_encode_instruction_pack_record_array(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.PACK, apx.vm.base.Variant.RECORD, True)
+        program.encode_instruction(apx.vm.base.OpCode.PACK, apx.vm.base.Variant.RECORD, True)
         self.assertEqual(0b10001010, program.buffer[0])
 
     def test_encode_instruction_unpack_uint8(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.UNPACK, apx.vm.base.Variant.UINT8, False)
+        program.encode_instruction(apx.vm.base.OpCode.UNPACK, apx.vm.base.Variant.UINT8, False)
         self.assertEqual(0b10000, program.buffer[0])
 
     def test_encode_instruction_unpack_uint16(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.UNPACK, apx.vm.base.Variant.UINT16, False)
+        program.encode_instruction(apx.vm.base.OpCode.UNPACK, apx.vm.base.Variant.UINT16, False)
         self.assertEqual(0b10001, program.buffer[0])
 
     def test_encode_instruction_unpack_uint32(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.UNPACK, apx.vm.base.Variant.UINT32, False)
+        program.encode_instruction(apx.vm.base.OpCode.UNPACK, apx.vm.base.Variant.UINT32, False)
         self.assertEqual(0b10010, program.buffer[0])
 
     def test_encode_instruction_unpack_uint64(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.UNPACK, apx.vm.base.Variant.UINT64, False)
+        program.encode_instruction(apx.vm.base.OpCode.UNPACK, apx.vm.base.Variant.UINT64, False)
         self.assertEqual(0b10011, program.buffer[0])
 
     def test_encode_instruction_unpack_uint8_array(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.UNPACK, apx.vm.base.Variant.UINT8, True)
+        program.encode_instruction(apx.vm.base.OpCode.UNPACK, apx.vm.base.Variant.UINT8, True)
         self.assertEqual(0b10010000, program.buffer[0])
 
     def test_encode_instruction_unpack_record(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.UNPACK, apx.vm.base.Variant.RECORD, False)
+        program.encode_instruction(apx.vm.base.OpCode.UNPACK, apx.vm.base.Variant.RECORD, False)
         self.assertEqual(0b00011010, program.buffer[0])
 
     def test_encode_instruction_unpack_record_array(self):
         program = Encoder()
-        program.encode_instruction(apx.vm.base.ProgramType.UNPACK, apx.vm.base.Variant.RECORD, True)
+        program.encode_instruction(apx.vm.base.OpCode.UNPACK, apx.vm.base.Variant.RECORD, True)
         self.assertEqual(0b10011010, program.buffer[0])
 
     def test_encode_uint8_array_size(self):
