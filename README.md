@@ -28,11 +28,11 @@ APX v0.5 has been rewritten and modernized.
 
 **Key features:**
 
-* **Modular Architecture**: Decoupled subsystem design separating parsing, semantic models, data encoding, and virtual machine execution.
+* **Modular Architecture**: Decoupled subsystem design separating parsing, semantic models, VM execution, RemoteFile v1.1 networking, and static C node code generation.
 * **Snake-case naming**: Method and variable naming strictly follows PEP 8 standards.
-* **Modern type hinting**: Full type annotations across the codebase (requires Python 3.10 or later).
+* **Modern type hinting**: Full type annotations across the codebase (requires Python 3.11 or later).
 * **Python Enum classes**: Enumerations replace legacy integer constants.
-* **New APX version**: Support for APX IDL v1.3 with APX VM v2.1.
+* **New APX version**: Support for APX IDL v1.3, APX VM v2.1, and RemoteFile v1.1.
 * **Newer AUTOSAR version support**: No longer dependent on the old AUTOSAR3 type system.
 * **Linting & Code Quality**: Checked with flake8 and Pylint.
 * **Comprehensive Test Suite**: Fast, modern unit tests verifying parser, model, serializer, and VM components.
@@ -69,15 +69,16 @@ print(f"Created node '{model_node.name}' with {len(model_node.data_types)} types
 
 ## Requirements
 
-* Python 3.10+
-* [cfile](https://github.com/cogu/cfile) v0.4.0+
+* Python 3.11+
+* [cfile](https://github.com/cogu/cfile) v0.5.3+
+* [autosar](https://github.com/cogu/autosar) v0.5.13+
 
 
 ## Python Module Hierarchy
 
 ### `apx.base`
 
-Base declarations, type codes, port types, constants, and basic AST node/port/data type representations.
+Base declarations, type codes, port types, constants, and lightweight builder representations (`Node`, `DataType`, `ProvidePort`, `RequirePort`).
 
 ### `apx.model`
 
@@ -85,15 +86,39 @@ Semantic data model representing parsed APX nodes, ports, data elements, computa
 
 ### `apx.parser`
 
-Parser subsystem for APX type signatures, port attributes, and complete APX text specifications.
+Parser subsystem for APX type signatures, port attributes, complete APX text specifications, and `APX/1.2` upgrade helpers.
+
+### `apx.writer`
+
+Serializer for writing builder or semantic `Node` definitions into canonical `APX/1.3` (or `APX/1.2`) text and `.apx` files.
+
+### `apx.generator`
+
+Static C APX node code generator targeting `apx/static_node.h` in `c-apx`, backed by `autosar.model` and `cfile`.
 
 ### `apx.vm`
 
-Virtual machine bytecode compiler, binary serializer/deserializer, and execution engine for fast data packing/unpacking programs.
+Virtual machine bytecode compiler, binary serializer/deserializer, and execution engine for data packing/unpacking programs.
 
 ### `apx.numheader`
 
-Low-level APX message length and numeric header encoding/decoding utilities.
+Low-level APX `NumHeader16` and `NumHeader32` wire framing utilities.
+
+### `apx.remotefile`
+
+RemoteFile v1.1 (`RMFP/1.1`) wire protocol codecs and virtual file manager (`File`, `FileMap`, `FileManager`).
+
+### `apx.runtime`
+
+Live node and port buffer state (`NodeData`, `NodeInstance`, `PortInstance`, `NodeManager`, `BytePortMap`) bound to virtual files.
+
+### `apx.transport`
+
+Abstract `Connection` interface, threaded TCP and UNIX domain socket transports with auto-reconnect, and in-memory `TestConnection`.
+
+### `apx.client`
+
+High-level synchronous `Client` API with port read/write access, `O(1)` port-ID callback dispatch, and connection-count tracking.
 
 
 ## Installation
