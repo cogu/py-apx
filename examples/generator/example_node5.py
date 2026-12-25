@@ -37,6 +37,7 @@ def main() -> None:
             require_count="*",
             on_read_error=True,
         ),
+        include_version=False,
     )
     apx.NodeGenerator(cfg).generate(node)
     apx.Writer().write_file(node, str(derived_dir / f"{node.name}.apx"))

@@ -301,6 +301,7 @@ class CallbackHeaderGenerator:
             make_file_header(
                 self.filename,
                 f"Application callback prototypes for static node {node_name}",
+                include_version=self._config.include_version,
             ),
         ])
         doc.extend(_C.header_guard(guard, body, extern_c=True, includes=includes))

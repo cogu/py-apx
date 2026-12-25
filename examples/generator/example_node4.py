@@ -28,6 +28,7 @@ def main() -> None:
         output_dir=derived_dir,
         create_port_types=True,
         callbacks=apx.CallbackConfig.all(),
+        include_version=False,
     )
     apx.NodeGenerator(cfg).generate(node)
     apx.Writer().write_file(node, str(derived_dir / f"{node.name}.apx"))

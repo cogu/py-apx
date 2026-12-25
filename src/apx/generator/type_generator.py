@@ -166,6 +166,7 @@ class TypeHeaderGenerator:
             make_file_header(
                 self.filename,
                 f"Signal type definitions for {self._types.title}",
+                include_version=self._config.include_version,
             ),
         ])
         doc.extend(_C.header_guard(guard, body, extern_c=True, includes=includes))

@@ -465,7 +465,11 @@ class NodeGenerator:
                 body.append(_C.declaration_statement(self._make_read_function(node_name, port)))
 
         doc = _C.sequence([
-            make_file_header(header_name, f"Generated static APX node API for {node_name}"),
+            make_file_header(
+                header_name,
+                f"Generated static APX node API for {node_name}",
+                include_version=self._config.include_version,
+            ),
         ])
         doc.extend(_C.header_guard(guard, body, extern_c=True, includes=includes))
         return doc
@@ -478,7 +482,11 @@ class NodeGenerator:
         callbacks: ResolvedCallbacks,
     ) -> cfile.core.Sequence:
         code = _C.sequence([
-            make_file_header(source_name, f"Generated static APX node implementation ({resolved.name})"),
+            make_file_header(
+                source_name,
+                f"Generated static APX node implementation ({resolved.name})",
+                include_version=self._config.include_version,
+            ),
             _C.blank(),
         ])
 

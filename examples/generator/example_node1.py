@@ -24,7 +24,7 @@ def main() -> None:
     derived_dir.mkdir(parents=True, exist_ok=True)
 
     node = build_node()
-    apx.NodeGenerator(apx.GeneratorConfig(output_dir=derived_dir)).generate(node)
+    apx.NodeGenerator(apx.GeneratorConfig(output_dir=derived_dir, include_version=False)).generate(node)
     apx.Writer().write_file(node, str(derived_dir / f"{node.name}.apx"))
 
 

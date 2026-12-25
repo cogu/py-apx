@@ -28,6 +28,7 @@ def main() -> None:
         include_dir=derived_dir / "include",
         src_dir=derived_dir / "src",
         omit_zero_init_data=True,
+        include_version=False,
     )
     apx.NodeGenerator(config).generate(node)
     apx.Writer().write_file(node, str(derived_dir / f"{node.name}.apx"))
