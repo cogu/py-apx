@@ -5,6 +5,32 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 
 ## [Unreleased]
 
+### Added
+
+* **Multi-Port Scalar Nodes & Shared Types Headers (`apx.generator`)**:
+  * Lifted the single-port restriction in `NodeGenerator` to support arbitrary combinations of scalar provide and
+    require ports (including empty nodes), emitting cumulative `APX_TX_OFFSET_*` / `APX_RX_OFFSET_*` macros and
+    automatic `uint16_t` / `uint32_t` ROM partition offset tables (`m_require_port_offsets`).
+  * Added `ResolvedTypesModel`, `build_shared_types_model()`, `TypeHeaderGenerator.from_nodes()`,
+    `NodeGenerator.render_nodes()`, and `NodeGenerator.generate_nodes()` to generate deduplicated shared
+    `*_Types.h` headers across multiple nodes with conflict detection.
+* **ValueTable (`VT(...)`) Constants**:
+  * Added `ValueTableConstant` mapped via `autosar.model.EnumLiteral`, emitting typed `#define` constants in
+    `*_Types.h` (prefixing unprefixed labels in `UPPER_CASE`, preserving already-prefixed labels, supporting
+    positive/negative offsets, and skipping multi-value ranges).
+* **Callback Headers & ROM Partition Dispatch (`apx.generator`)**:
+  * Added `CallbackConfig`, `CallbackHeaderGenerator`, `ResolvedCallbacks`, and `resolve_callbacks()` (with
+    `CallbackConfig` and `CallbackHeaderGenerator` re-exported at top level in `apx`), plus
+    `GeneratorConfig.callbacks` and `GeneratedFiles.callback_header`.
+  * Generates `ApxNode_<Name>_Cbk.h`, the ROM partition dispatch table
+    (`static apx_static_require_port_dispatch_func_t *const m_require_port_dispatch[APX_NUM_REQUIRE_PORTS]`)
+    supporting mixed callback and `NULL` polled require ports, `<Name>_OnReadError_Cbk`, and per-port (`if` /
+    `switch`) or node-wide `.cout`/`.cin` connection-count callbacks wired into `ApxNode_Attach_<Name>`.
+* **Examples & Snapshots**:
+  * Added `examples/generator/example_node4.py` (`SimpleClient` golden parity) and
+    `examples/generator/example_node5.py` (`DriveController` multi-port `ValueTable` and mixed callbacks) with
+    checked-in snapshots under `examples/generator/expected/`.
+
 ## [v0.5.1] - 2026-12-23
 
 Introduces the initial static C APX node code generator (`apx.generator`) targeting `apx/static_node.h` in

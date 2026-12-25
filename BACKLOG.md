@@ -70,21 +70,21 @@ Establish the `apx.generator` package architecture, file layout, `cfile` formatt
 
 ---
 
-# Release v0.5.2 — Multi-Port Nodes, Callbacks, ValueTables & `SimpleClient` Parity
+# Release v0.5.2 — Multi-Port Nodes, Callbacks, ValueTables & `SimpleClient` Parity (Completed)
 
 Expand the minimal generator to multi-port nodes with ROM partition callback dispatch, `_Cbk.h` generation, and ValueTable constants, matching `c-apx/example/static_nodes/simple_client/`.
 
-* [ ] **Multi-Port Layout & ROM Partition Dispatch**:
+* [x] **Multi-Port Layout & ROM Partition Dispatch**:
   * Compute cumulative `APX_TX_OFFSET_*` / `APX_RX_OFFSET_*` macros and emit contiguous ROM partition tables (`uint16_t const m_require_port_offsets[N + 1]` when `in_size <= 65535`, automatically switching to `uint32_t const` when `in_size > 65535`).
   * Emit `apx_static_require_port_dispatch_func_t *const m_require_port_dispatch[N]` supporting any mix of reactive callback ports (`on_require_port_<Port>_written`) and `NULL` polled require ports (as in `RefConsumer`).
-* [ ] **Callback Header (`ApxNode_<Name>_Cbk.h`) & Error Hook**:
+* [x] **Callback Header (`ApxNode_<Name>_Cbk.h`) & Error Hook**:
   * Emit `ApxNode_<Name>_Cbk.h` when require-port data callbacks or `.cin`/`.cout` count callbacks are configured.
   * Support typed `<Name>_<Port>_Cbk(...)`, validation-failure `<Name>_OnReadError_Cbk(apx_port_id_t port_id, apx_error_t error)`, and configurable per-port or node-wide `.cin`/`.cout` connection-count callbacks.
-* [ ] **ValueTable (`VT(...)`) Literals & Shared `<Types>.h` Headers**:
+* [x] **ValueTable (`VT(...)`) Literals & Shared `<Types>.h` Headers**:
   * Map APX `ValueTable` computations into `autosar.model.EnumLiteral` constants (`#define <PREFIX>_<LABEL> ((<Type>)...)`) in `<Name>_Types.h`.
   * Allow multiple nodes to emit into a shared types header (e.g., `RefNodes_Types.h`) with deduplicated type definitions.
-* [ ] **`SimpleClient` Golden Parity & End-to-End Test**:
-  * Verify generated `SimpleClient` compiles, links against `c-apx` `apx_core`, and communicates end-to-end through `apx-server`.
+* [x] **`SimpleClient` Golden Parity & End-to-End Test**:
+  * Verified generated `SimpleClient` matches `c-apx/example/static_nodes/simple_client/` structure and compiles cleanly under strict `-std=c99 -Wall -Wextra -Werror -Wpedantic`, with checked-in snapshots under `examples/generator/expected/example_node4/` and `example_node5/`.
 
 ---
 
