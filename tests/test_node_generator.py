@@ -329,6 +329,86 @@ class TestNodeGeneratorLayoutAndRendering(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate node name 'RefProv'"):
             NodeGenerator(cfg).render_nodes([provider, provider])
 
+    def test_value_table_constants_unprefixed_and_already_prefixed(self) -> None:
+        node = apx.Node("GearNode")
+        node.append(apx.DataType("GearMode_t", "C(0,3)", 'VT("Park","Reverse","Neutral","Drive")'))
+        node.append(
+            apx.DataType(
+                "OnOff_T",
+                "C(0,3)",
+                'VT("OnOff_Off","OnOff_On","OnOff_Error","OnOff_NotAvailable")',
+            )
+        )
+        node.append(apx.ProvidePort("GearMode", 'T["GearMode_t"]', "=0"))
+        node.append(apx.RequirePort("IgnitionState", 'T["OnOff_T"]', "=0"))
+
+        rendered = NodeGenerator().render_strings(node)
+        types_h = rendered["GearNode_Types.h"]
+
+        # Unprefixed labels get UPPER_CASE prefix stripped of _t
+        self.assertIn("typedef uint8_t GearMode_t;", types_h)
+        self.assertIn("#define GearMode_t_LOWER_LIMIT ((GearMode_t)0u)", types_h)
+        self.assertIn("#define GearMode_t_UPPER_LIMIT ((GearMode_t)3u)", types_h)
+        self.assertIn("#define GEARMODE_PARK ((GearMode_t)0u)", types_h)
+        self.assertIn("#define GEARMODE_REVERSE ((GearMode_t)1u)", types_h)
+        self.assertIn("#define GEARMODE_NEUTRAL ((GearMode_t)2u)", types_h)
+        self.assertIn("#define GEARMODE_DRIVE ((GearMode_t)3u)", types_h)
+
+        # Already-prefixed labels are preserved as-is
+        self.assertIn("typedef uint8_t OnOff_T;", types_h)
+        self.assertIn("#define OnOff_Off ((OnOff_T)0u)", types_h)
+        self.assertIn("#define OnOff_On ((OnOff_T)1u)", types_h)
+        self.assertIn("#define OnOff_Error ((OnOff_T)2u)", types_h)
+        self.assertIn("#define OnOff_NotAvailable ((OnOff_T)3u)", types_h)
+
+    def test_value_table_offsets_signed_ranges_and_shared_dedup(self) -> None:
+        apx_a = (
+            "APX/1.3\n"
+            'N"NodeA"\n'
+            'T"Status_t"C:VT(0,"Ok"),VT(4,"Warn","Fault"),VT(251,254,"Reserved"),VT(255,"NotAvailable")\n'
+            'T"Offset_t"c(-3,0):VT(-3,"NegThree","NegTwo"),VT(0,"Zero")\n'
+            'P"Status"T["Status_t"]:=0\n'
+            'R"Offset"T["Offset_t"]:=0\n'
+        )
+        apx_b = (
+            "APX/1.3\n"
+            'N"NodeB"\n'
+            'T"Status_t"C:VT(0,"Ok"),VT(4,"Warn","Fault"),VT(251,254,"Reserved"),VT(255,"NotAvailable")\n'
+            'R"Status"T["Status_t"]:=0\n'
+        )
+        cfg = GeneratorConfig(types_header_name="SharedVt_Types.h")
+        rendered = NodeGenerator(cfg).render_nodes([apx_a, apx_b])
+        shared_h = rendered["SharedVt_Types.h"]
+
+        self.assertEqual(shared_h.count("#define STATUS_OK ((Status_t)0u)"), 1)
+        self.assertIn("#define STATUS_WARN ((Status_t)4u)", shared_h)
+        self.assertIn("#define STATUS_FAULT ((Status_t)5u)", shared_h)
+        self.assertNotIn("RESERVED", shared_h)
+        self.assertIn("#define STATUS_NOTAVAILABLE ((Status_t)255u)", shared_h)
+        self.assertIn("#define OFFSET_NEGTHREE ((Offset_t)-3)", shared_h)
+        self.assertIn("#define OFFSET_NEGTWO ((Offset_t)-2)", shared_h)
+        self.assertIn("#define OFFSET_ZERO ((Offset_t)0)", shared_h)
+
+        # Conflicting ValueTable macro value across nodes must raise ValueError
+        apx_conflict = (
+            "APX/1.3\n"
+            'N"NodeConflict"\n'
+            'T"Status_t"C:VT(1,"Ok")\n'
+            'R"Status"T["Status_t"]:=1\n'
+        )
+        with self.assertRaisesRegex(ValueError, "Conflicting definitions for shared ValueTable macro 'STATUS_OK'"):
+            NodeGenerator(cfg).render_nodes([apx_a, apx_conflict])
+
+        # Out-of-range ValueTable value must raise ValueError
+        apx_oob = (
+            "APX/1.3\n"
+            'N"NodeOob"\n'
+            'T"Small_t"C:VT(300,"TooBig")\n'
+            'P"Sig"T["Small_t"]:=0\n'
+        )
+        with self.assertRaisesRegex(ValueError, "exceeds 'uint8_t' bounds"):
+            NodeGenerator().render_strings(apx_oob)
+
     def test_unsupported_features_and_limit_validation(self) -> None:
         gen = NodeGenerator()
 
@@ -596,6 +676,62 @@ int main(void)
             self.assertEqual(compile_proc.returncode, 0, f"Multi-port build failed:\n{compile_proc.stderr}")
             run_proc = subprocess.run([str(exe_path)], capture_output=True, text=True, check=False)
             self.assertEqual(run_proc.returncode, 0, f"Multi-port harness exited with step {run_proc.returncode}")
+
+    def test_value_table_constants_compile_and_execute(self) -> None:
+        assert _CC_BIN is not None
+        node = apx.Node("GearBox")
+        node.append(apx.DataType("GearMode_t", "C(0,3)", 'VT("Park","Reverse","Neutral","Drive")'))
+        node.append(apx.DataType("OnOff_T", "C(0,3)", 'VT("OnOff_Off","OnOff_On","OnOff_Error","OnOff_NotAvailable")'))
+        node.append(apx.ProvidePort("GearMode", 'T["GearMode_t"]', "=0"))
+        node.append(apx.RequirePort("Enable", 'T["OnOff_T"]', "=0"))
+
+        harness_c = """\
+#include "ApxNode_GearBox.h"
+
+int main(void)
+{
+  struct apx_client_tag client = {0};
+  if (ApxNode_Attach_GearBox(&client) != APX_NO_ERROR) return 1;
+  struct apx_node_instance_tag *inst = ApxNode_GetNodeInstance_GearBox();
+
+  if (ApxNode_Write_GearBox_GearMode(GEARMODE_DRIVE) != APX_NO_ERROR) return 2;
+  if (inst->out_buf[0] != 3u) return 3;
+
+  inst->in_buf[0] = OnOff_On;
+  OnOff_T state = OnOff_Off;
+  if (ApxNode_Read_GearBox_Enable(&state) != APX_NO_ERROR) return 4;
+  if (state != OnOff_On) return 5;
+
+  return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inc_dir = root / "include"
+            src_dir = root / "src"
+            gen = NodeGenerator(GeneratorConfig(output_dir=root, include_dir=inc_dir, src_dir=src_dir))
+            files = gen.generate(node)
+            stub_path = src_dir / "runtime_stub.c"
+            stub_path.write_text(_STATIC_RUNTIME_STUB_C + "\n" + harness_c, encoding="utf-8")
+            exe_path = root / "vt_harness"
+            cmd = [
+                _CC_BIN,
+                "-std=c99",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-Wpedantic",
+                f"-I{inc_dir}",
+                f"-I{_C_STUBS_INCLUDE}",
+                str(files.node_source),
+                str(stub_path),
+                "-o",
+                str(exe_path),
+            ]
+            compile_proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(compile_proc.returncode, 0, f"VT harness build failed:\n{compile_proc.stderr}")
+            run_proc = subprocess.run([str(exe_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(run_proc.returncode, 0, f"VT harness exited with step {run_proc.returncode}")
 
 
 if __name__ == "__main__":

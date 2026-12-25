@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from autosar.model import ImplementationModel, RangeConstant
+import re
+from autosar.model import EnumLiteral, ImplementationModel, RangeConstant
 import autosar.model.element as ar_model_elem
 import apx.base as apx_base
 import apx.model as apx_model
@@ -11,6 +12,7 @@ from apx.parser.node import NodeParser
 from apx.runtime.node_instance import NodeInstance, PortInstance
 
 NodeInput = apx_model.Node | apx_base.Node | NodeInstance | str
+_NON_IDENT_RE = re.compile(r"[^A-Za-z0-9_]")
 
 
 @dataclass(frozen=True)
@@ -103,6 +105,23 @@ class LimitMacros:
 
 
 @dataclass(frozen=True)
+class ValueTableConstant:
+    """C preprocessor constant derived from an APX ``VT(...)`` value-table entry.
+
+    Attributes:
+        cast_type: C typedef name used inside ``((<cast_type>)...)``.
+        macro_name: C macro identifier (for example ``GEARMODE_PARK`` or ``OnOff_Off``).
+        enum_literal: Backing :class:`autosar.model.EnumLiteral` holding label, value, and suffix.
+        wire_spec: Scalar C wire metadata used to format the integer literal.
+    """
+
+    cast_type: str
+    macro_name: str
+    enum_literal: EnumLiteral
+    wire_spec: ScalarWireSpec
+
+
+@dataclass(frozen=True)
 class ResolvedScalarPort:
     """Resolved code-generation metadata for a single scalar provide or require port.
 
@@ -136,12 +155,13 @@ class ResolvedScalarPort:
 
 @dataclass(frozen=True)
 class ResolvedTypesModel:
-    """Merged C type and range-limit declarations for a single-node or shared ``*_Types.h`` header.
+    """Merged C type, range-limit, and value-table declarations for a ``*_Types.h`` header.
 
     Attributes:
         title: Descriptive header target label (for example ``"static node TempSensor"``).
         impl_model: Populated XML-free :class:`autosar.model.ImplementationModel` holding C types.
         limit_macros: Ordered tuple of deduplicated :class:`LimitMacros`.
+        value_table_constants: Ordered tuple of deduplicated :class:`ValueTableConstant` entries.
         uses_stdbool: ``True`` if ``<stdbool.h>`` is required.
         uses_stdint: ``True`` if ``<stdint.h>`` is required.
     """
@@ -149,13 +169,18 @@ class ResolvedTypesModel:
     title: str
     impl_model: ImplementationModel
     limit_macros: tuple[LimitMacros, ...]
+    value_table_constants: tuple[ValueTableConstant, ...]
     uses_stdbool: bool
     uses_stdint: bool
 
     @property
     def has_content(self) -> bool:
         """Return ``True`` if this types model has at least one typedef or macro to emit."""
-        return bool(self.impl_model.get_ordered_implementation_types() or self.limit_macros)
+        return bool(
+            self.impl_model.get_ordered_implementation_types()
+            or self.limit_macros
+            or self.value_table_constants
+        )
 
 
 @dataclass(frozen=True)
@@ -165,21 +190,15 @@ class ResolvedStaticNode:
     Attributes:
         node_instance: Compiled :class:`~apx.runtime.node_instance.NodeInstance` (providing
             canonical ``APX/1.3`` definition text and VM-serialized init buffers).
-        impl_model: Populated XML-free :class:`autosar.model.ImplementationModel` holding C types.
-        limit_macros: Ordered tuple of :class:`LimitMacros` to emit in ``<Name>_Types.h``.
+        types_model: Resolved :class:`ResolvedTypesModel` containing C types, limits, and value tables.
         provide_ports: Ordered tuple of resolved provide ports.
         require_ports: Ordered tuple of resolved require ports.
-        uses_stdbool: ``True`` if ``<stdbool.h>`` is required by ``<Name>_Types.h``.
-        uses_stdint: ``True`` if ``<stdint.h>`` is required by ``<Name>_Types.h``.
     """
 
     node_instance: NodeInstance
-    impl_model: ImplementationModel
-    limit_macros: tuple[LimitMacros, ...]
+    types_model: ResolvedTypesModel
     provide_ports: tuple[ResolvedScalarPort, ...]
     require_ports: tuple[ResolvedScalarPort, ...]
-    uses_stdbool: bool
-    uses_stdint: bool
 
     @property
     def name(self) -> str:
@@ -187,9 +206,34 @@ class ResolvedStaticNode:
         return self.node_instance.name
 
     @property
+    def impl_model(self) -> ImplementationModel:
+        """Return the populated XML-free :class:`autosar.model.ImplementationModel`."""
+        return self.types_model.impl_model
+
+    @property
+    def limit_macros(self) -> tuple[LimitMacros, ...]:
+        """Return ordered :class:`LimitMacros` for this node."""
+        return self.types_model.limit_macros
+
+    @property
+    def value_table_constants(self) -> tuple[ValueTableConstant, ...]:
+        """Return ordered :class:`ValueTableConstant` entries for this node."""
+        return self.types_model.value_table_constants
+
+    @property
+    def uses_stdbool(self) -> bool:
+        """Return ``True`` if ``<stdbool.h>`` is required by ``<Name>_Types.h``."""
+        return self.types_model.uses_stdbool
+
+    @property
+    def uses_stdint(self) -> bool:
+        """Return ``True`` if ``<stdint.h>`` is required by ``<Name>_Types.h``."""
+        return self.types_model.uses_stdint
+
+    @property
     def has_types_header(self) -> bool:
-        """Return ``True`` if ``<Name>_Types.h`` has types or limit macros to emit."""
-        return bool(self.impl_model.get_ordered_implementation_types() or self.limit_macros)
+        """Return ``True`` if ``<Name>_Types.h`` has types, limits, or value-table macros to emit."""
+        return self.types_model.has_content
 
     @property
     def node_header_uses_stdint(self) -> bool:
@@ -200,14 +244,8 @@ class ResolvedStaticNode:
         )
 
     def as_types_model(self) -> ResolvedTypesModel:
-        """Return a :class:`ResolvedTypesModel` view of this node's signal types and limit macros."""
-        return ResolvedTypesModel(
-            title=f"static node {self.name}",
-            impl_model=self.impl_model,
-            limit_macros=self.limit_macros,
-            uses_stdbool=self.uses_stdbool,
-            uses_stdint=self.uses_stdint,
-        )
+        """Return the :class:`ResolvedTypesModel` view of this node's signal types and constants."""
+        return self.types_model
 
 
 def format_c_integer_literal(value: int, wire_spec: ScalarWireSpec) -> str:
@@ -312,6 +350,12 @@ def _prepare_validated_node_instance(node: NodeInput) -> NodeInstance:
     return node if isinstance(node, NodeInstance) else NodeInstance(model_node)
 
 
+def _integer_suffix(wire_spec: ScalarWireSpec) -> str:
+    if not wire_spec.is_signed:
+        return "ULL" if wire_spec.wire_size == 8 else "u"
+    return "LL" if wire_spec.wire_size == 8 else ""
+
+
 def _build_limit_macros(
     prefix_name: str,
     cast_type: str,
@@ -321,14 +365,11 @@ def _build_limit_macros(
 ) -> LimitMacros:
     _validate_limit_bounds(prefix_name, lower_limit, upper_limit, wire_spec)
     assert wire_spec.type_min is not None and wire_spec.type_max is not None
-    suffix = ("ULL" if wire_spec.wire_size == 8 else "u") if not wire_spec.is_signed else (
-        "LL" if wire_spec.wire_size == 8 else ""
-    )
     rng = RangeConstant(
         type_name=prefix_name,
         lower_limit=lower_limit,
         upper_limit=upper_limit,
-        suffix=suffix,
+        suffix=_integer_suffix(wire_spec),
     )
     return LimitMacros(
         cast_type=cast_type,
@@ -341,6 +382,69 @@ def _build_limit_macros(
     )
 
 
+def _strip_type_suffix(type_name: str) -> str:
+    if len(type_name) > 2 and type_name.endswith(("_t", "_T")):
+        return type_name[:-2]
+    return type_name
+
+
+def _format_vt_macro(type_name: str, label: str) -> tuple[str, str]:
+    sanitized = _NON_IDENT_RE.sub("_", label).strip("_")
+    if not sanitized:
+        raise ValueError(f"Empty or invalid ValueTable label '{label}' on type '{type_name}'")
+    base = _strip_type_suffix(type_name)
+    if sanitized.lower().startswith(f"{base.lower()}_"):
+        return "", sanitized
+    prefix = f"{base.upper()}_"
+    return prefix, f"{prefix}{sanitized.upper()}"
+
+
+def _extract_value_table_constants(
+    data_type: apx_model.DataType,
+    wire_spec: ScalarWireSpec,
+) -> list[ValueTableConstant]:
+    if data_type.attributes is None or wire_spec.type_min is None or wire_spec.type_max is None:
+        return []
+    suffix = _integer_suffix(wire_spec)
+    constants: list[ValueTableConstant] = []
+    seen_values: dict[str, int] = {}
+
+    for comp in data_type.attributes.computations:
+        if not isinstance(comp, apx_model.ValueTable):
+            continue
+        if comp.lower_limit is None or not comp.values:
+            continue
+        # Multi-value ranges (e.g. VT(251, 254, "Error")) do not map to a single enum value.
+        if comp.upper_limit is not None and (comp.upper_limit - comp.lower_limit + 1) != len(comp.values):
+            continue
+        for idx, label in enumerate(comp.values):
+            int_val = comp.lower_limit + idx
+            if int_val < wire_spec.type_min or int_val > wire_spec.type_max:
+                raise ValueError(
+                    f"ValueTable entry '{label}' ({int_val}) on '{data_type.name}' exceeds "
+                    f"'{wire_spec.c_type}' bounds [{wire_spec.type_min}, {wire_spec.type_max}]"
+                )
+            prefix, macro_name = _format_vt_macro(data_type.name, label)
+            prev = seen_values.get(macro_name)
+            if prev is not None:
+                if prev != int_val:
+                    raise ValueError(
+                        f"Conflicting ValueTable macro '{macro_name}' on '{data_type.name}': {prev} vs {int_val}"
+                    )
+                continue
+            seen_values[macro_name] = int_val
+            lit_name = macro_name[len(prefix):] if prefix else macro_name
+            constants.append(
+                ValueTableConstant(
+                    cast_type=data_type.name,
+                    macro_name=macro_name,
+                    enum_literal=EnumLiteral(name=lit_name, value=int_val, suffix=suffix, prefix=prefix),
+                    wire_spec=wire_spec,
+                )
+            )
+    return constants
+
+
 def _follow_referenced_datatype(raw_elem: apx_model.DataElement | None) -> apx_model.DataType | None:
     current = raw_elem
     while current is not None and current.type_code == apx_base.TypeCode.TYPE_REF_PTR:
@@ -350,11 +454,18 @@ def _follow_referenced_datatype(raw_elem: apx_model.DataElement | None) -> apx_m
     return None
 
 
+@dataclass
+class _TypeBuildAccumulator:
+    impl_model: ImplementationModel
+    limit_list: list[LimitMacros]
+    type_limits_by_name: dict[str, LimitMacros]
+    vt_list: list[ValueTableConstant]
+    vt_types_seen: set[str]
+
+
 def _resolve_single_port(
     port: PortInstance,
-    impl_model: ImplementationModel,
-    limit_list: list[LimitMacros],
-    type_limits_by_name: dict[str, LimitMacros],
+    acc: _TypeBuildAccumulator,
     *,
     create_port_types: bool = False,
 ) -> ResolvedScalarPort:
@@ -366,11 +477,11 @@ def _resolve_single_port(
     ref_dt = _follow_referenced_datatype(raw_elem)
     if ref_dt is not None:
         c_type_name = ref_dt.name
-        if impl_model.find(c_type_name) is None:
-            impl_model.create_scalar_type(c_type_name, wire_spec.c_type)
+        if acc.impl_model.find(c_type_name) is None:
+            acc.impl_model.create_scalar_type(c_type_name, wire_spec.c_type)
         dt_elem = ref_dt.data_element
         if (
-            c_type_name not in type_limits_by_name
+            c_type_name not in acc.type_limits_by_name
             and dt_elem is not None
             and dt_elem.has_limits
             and dt_elem.lower_limit is not None
@@ -379,29 +490,32 @@ def _resolve_single_port(
             macros = _build_limit_macros(
                 c_type_name, c_type_name, dt_elem.lower_limit, dt_elem.upper_limit, wire_spec
             )
-            type_limits_by_name[c_type_name] = macros
-            limit_list.append(macros)
+            acc.type_limits_by_name[c_type_name] = macros
+            acc.limit_list.append(macros)
+        if c_type_name not in acc.vt_types_seen:
+            acc.vt_types_seen.add(c_type_name)
+            acc.vt_list.extend(_extract_value_table_constants(ref_dt, wire_spec))
 
-        port_limits = type_limits_by_name.get(c_type_name)
+        port_limits = acc.type_limits_by_name.get(c_type_name)
         if raw_elem is not None and raw_elem.has_limits:
             assert raw_elem.lower_limit is not None and raw_elem.upper_limit is not None
             port_prefix = f"{port.name}_Port"
             port_limits = _build_limit_macros(
                 port_prefix, c_type_name, raw_elem.lower_limit, raw_elem.upper_limit, wire_spec
             )
-            limit_list.append(port_limits)
+            acc.limit_list.append(port_limits)
     elif create_port_types:
         c_type_name = f"{port.name}_t"
-        if impl_model.find(c_type_name) is not None:
+        if acc.impl_model.find(c_type_name) is not None:
             c_type_name = f"{port.name}_Port_t"
-        impl_model.create_scalar_type(c_type_name, wire_spec.c_type)
+        acc.impl_model.create_scalar_type(c_type_name, wire_spec.c_type)
         port_limits = None
         if eff_elem.has_limits and eff_elem.lower_limit is not None and eff_elem.upper_limit is not None:
             port_limits = _build_limit_macros(
                 c_type_name, c_type_name, eff_elem.lower_limit, eff_elem.upper_limit, wire_spec
             )
-            type_limits_by_name[c_type_name] = port_limits
-            limit_list.append(port_limits)
+            acc.type_limits_by_name[c_type_name] = port_limits
+            acc.limit_list.append(port_limits)
     else:
         c_type_name = wire_spec.c_type
         port_limits = None
@@ -409,7 +523,7 @@ def _resolve_single_port(
             port_limits = _build_limit_macros(
                 port.name, c_type_name, eff_elem.lower_limit, eff_elem.upper_limit, wire_spec
             )
-            limit_list.append(port_limits)
+            acc.limit_list.append(port_limits)
 
     return ResolvedScalarPort(
         port_instance=port,
@@ -422,6 +536,7 @@ def _resolve_single_port(
 def _collect_header_includes(
     impl_model: ImplementationModel,
     limit_macros: Sequence[LimitMacros],
+    vt_constants: Sequence[ValueTableConstant] = (),
 ) -> tuple[bool, bool]:
     uses_stdbool = False
     uses_stdint = False
@@ -433,6 +548,11 @@ def _collect_header_includes(
                 uses_stdint = True
     for lim in limit_macros:
         if lim.wire_spec.c_type == "bool":
+            uses_stdbool = True
+        else:
+            uses_stdint = True
+    for vt in vt_constants:
+        if vt.wire_spec.c_type == "bool":
             uses_stdbool = True
         else:
             uses_stdint = True
@@ -455,42 +575,47 @@ def build_static_node_model(
 
     Returns:
         A :class:`ResolvedStaticNode` populated with XML-free ``autosar.model``
-        types, range limits, and wire-packing metadata.
+        types, range limits, value-table constants, and wire-packing metadata.
 
     Raises:
         NotImplementedError: If ``node`` uses features that are not yet supported
             in ``py-apx``.
-        ValueError: If ``node`` has invalid limits or cannot be finalized.
+        ValueError: If ``node`` has invalid limits, value tables, or cannot be finalized.
     """
     node_instance = _prepare_validated_node_instance(node)
 
-    impl_model = ImplementationModel.standalone(base_types="c99")
-    limit_list: list[LimitMacros] = []
-    type_limits_by_name: dict[str, LimitMacros] = {}
+    acc = _TypeBuildAccumulator(
+        impl_model=ImplementationModel.standalone(base_types="c99"),
+        limit_list=[],
+        type_limits_by_name={},
+        vt_list=[],
+        vt_types_seen=set(),
+    )
 
     provide_resolved = tuple(
-        _resolve_single_port(
-            p, impl_model, limit_list, type_limits_by_name, create_port_types=create_port_types
-        )
+        _resolve_single_port(p, acc, create_port_types=create_port_types)
         for p in node_instance.provide_ports
     )
     require_resolved = tuple(
-        _resolve_single_port(
-            p, impl_model, limit_list, type_limits_by_name, create_port_types=create_port_types
-        )
+        _resolve_single_port(p, acc, create_port_types=create_port_types)
         for p in node_instance.require_ports
     )
 
-    uses_stdbool, uses_stdint = _collect_header_includes(impl_model, limit_list)
+    uses_stdbool, uses_stdint = _collect_header_includes(acc.impl_model, acc.limit_list, acc.vt_list)
+    types_model = ResolvedTypesModel(
+        title=f"static node {node_instance.name}",
+        impl_model=acc.impl_model,
+        limit_macros=tuple(acc.limit_list),
+        value_table_constants=tuple(acc.vt_list),
+        uses_stdbool=uses_stdbool,
+        uses_stdint=uses_stdint,
+    )
 
     return ResolvedStaticNode(
         node_instance=node_instance,
-        impl_model=impl_model,
-        limit_macros=tuple(limit_list),
+        types_model=types_model,
         provide_ports=provide_resolved,
         require_ports=require_resolved,
-        uses_stdbool=uses_stdbool,
-        uses_stdint=uses_stdint,
     )
 
 
@@ -536,13 +661,31 @@ def _merge_limit_macro(
         )
 
 
+def _merge_vt_constant(
+    vt: ValueTableConstant,
+    merged_vt: list[ValueTableConstant],
+    seen_vt: dict[str, ValueTableConstant],
+) -> None:
+    existing = seen_vt.get(vt.macro_name)
+    if existing is None:
+        seen_vt[vt.macro_name] = vt
+        merged_vt.append(vt)
+        return
+    if existing.cast_type != vt.cast_type or existing.enum_literal.value != vt.enum_literal.value:
+        raise ValueError(
+            f"Conflicting definitions for shared ValueTable macro '{vt.macro_name}': "
+            f"({existing.cast_type}){existing.enum_literal.value} vs "
+            f"({vt.cast_type}){vt.enum_literal.value}"
+        )
+
+
 def build_shared_types_model(
     nodes: Sequence[ResolvedStaticNode | NodeInput],
     *,
     title: str = "shared static APX nodes",
     create_port_types: bool = False,
 ) -> ResolvedTypesModel:
-    """Merge and deduplicate C types and range limits across multiple APX nodes.
+    """Merge and deduplicate C types, range limits, and value-table constants across multiple APX nodes.
 
     Args:
         nodes: Sequence of resolved or raw APX nodes sharing a common ``*_Types.h`` header.
@@ -553,11 +696,13 @@ def build_shared_types_model(
         A merged :class:`ResolvedTypesModel` preserving first-seen declaration order.
 
     Raises:
-        ValueError: If two nodes define the same type or limit macro name with incompatible definitions.
+        ValueError: If two nodes define the same type, limit, or value-table macro incompatibly.
     """
     merged_model = ImplementationModel.standalone(base_types="c99")
     merged_limits: list[LimitMacros] = []
     seen_limits: dict[tuple[str, str], LimitMacros] = {}
+    merged_vt: list[ValueTableConstant] = []
+    seen_vt: dict[str, ValueTableConstant] = {}
 
     for item in nodes:
         resolved = (
@@ -569,12 +714,15 @@ def build_shared_types_model(
             _merge_scalar_type(merged_model, dt)
         for lim in resolved.limit_macros:
             _merge_limit_macro(lim, merged_limits, seen_limits)
+        for vt in resolved.value_table_constants:
+            _merge_vt_constant(vt, merged_vt, seen_vt)
 
-    uses_stdbool, uses_stdint = _collect_header_includes(merged_model, merged_limits)
+    uses_stdbool, uses_stdint = _collect_header_includes(merged_model, merged_limits, merged_vt)
     return ResolvedTypesModel(
         title=title,
         impl_model=merged_model,
         limit_macros=tuple(merged_limits),
+        value_table_constants=tuple(merged_vt),
         uses_stdbool=uses_stdbool,
         uses_stdint=uses_stdint,
     )

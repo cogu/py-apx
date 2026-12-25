@@ -18,6 +18,7 @@ from apx.generator.type_model import (
     NodeInput,
     ResolvedStaticNode,
     ResolvedTypesModel,
+    ValueTableConstant,
     build_shared_types_model,
     format_c_integer_literal,
 )
@@ -125,6 +126,14 @@ class TypeHeaderGenerator:
             else:
                 standalone_limits.append(lim)
 
+        vt_by_type: dict[str, list[ValueTableConstant]] = {}
+        standalone_vt: list[ValueTableConstant] = []
+        for vt in self._types.value_table_constants:
+            if vt.cast_type in declared_names:
+                vt_by_type.setdefault(vt.cast_type, []).append(vt)
+            else:
+                standalone_vt.append(vt)
+
         emitted_any = False
         for dt in ordered_types:
             if emitted_any:
@@ -135,6 +144,8 @@ class TypeHeaderGenerator:
                 body.append(_C.typedef_statement(dt.symbol_name, native_decl))
                 for lim in limits_by_type.get(dt.symbol_name, ()):
                     self._append_limit_defines(body, lim)
+                for vt in vt_by_type.get(dt.symbol_name, ()):
+                    self._append_vt_define(body, vt)
                 emitted_any = True
             else:
                 raise NotImplementedError(f"Type element '{type(dt).__name__}' is not yet supported in py-apx")
@@ -143,6 +154,12 @@ class TypeHeaderGenerator:
             if emitted_any:
                 body.append(_C.blank())
             self._append_limit_defines(body, lim)
+            emitted_any = True
+
+        for vt in standalone_vt:
+            if emitted_any:
+                body.append(_C.blank())
+            self._append_vt_define(body, vt)
             emitted_any = True
 
         doc = _C.sequence([
@@ -166,6 +183,16 @@ class TypeHeaderGenerator:
         upper_lit = format_c_integer_literal(upper_val, limits.wire_spec)
         body.append(_C.define_directive(limits.lower_macro, f"(({limits.cast_type}){lower_lit})"))
         body.append(_C.define_directive(limits.upper_macro, f"(({limits.cast_type}){upper_lit})"))
+
+    def _append_vt_define(
+        self,
+        body: cfile.core.Sequence,
+        vt: ValueTableConstant,
+    ) -> None:
+        val = vt.enum_literal.value
+        assert isinstance(val, int)
+        lit = format_c_integer_literal(val, vt.wire_spec)
+        body.append(_C.define_directive(vt.macro_name, f"(({vt.cast_type}){lit})"))
 
     def write_str(self) -> str:
         """Render ``<Name>_Types.h`` as a formatted C header string (with trailing newline)."""
