@@ -1,6 +1,7 @@
 """Configuration and C formatting helpers for APX static node code generation."""
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 import cfile
@@ -83,8 +84,59 @@ def make_section_banner(title: str) -> cfile.core.Sequence:
     ])
 
 
+@dataclass(frozen=True)
+class CallbackConfig:
+    """Configuration for generated static-node application callbacks (``ApxNode_<Name>_Cbk.h``).
+
+    Attributes:
+        require_ports: Require-port data callbacks and ROM partition dispatch table:
+
+            - ``False`` (default): All require ports are polled via ``ApxNode_Read_*``;
+              no dispatch table is emitted.
+            - ``True``: Generate ``<Node>_<Port>_Cbk(<Type> val)`` for every require port.
+            - ``Sequence[str]``: Generate default callbacks only for the listed require port
+              names; unlisted require ports receive ``NULL`` (polled) entries.
+            - ``Mapping[str, str]``: Map specific require port names to custom C callback
+              function names; unlisted require ports receive ``NULL`` (polled) entries.
+        provide_count: Provide-port connection-count (``.cout``) callbacks:
+
+            - ``False`` (default): Disabled.
+            - ``True``: Per-port callbacks ``<Node>_<Port>_ConnectionCount_Cbk(apx_port_count_t)``
+              for every provide port.
+            - ``"*"``: Node-wide callback
+              ``<Node>_ProvidePortConnectionCount_Cbk(apx_port_id_t, apx_port_count_t)``.
+            - ``str`` (other C identifier): Custom node-wide callback function name.
+            - ``Sequence[str]``: Per-port default callbacks for only the listed provide ports.
+            - ``Mapping[str, str]``: Custom per-port callback names for the listed provide ports.
+        require_count: Require-port connection-count (``.cin``) callbacks (same modes as
+            ``provide_count``, defaulting to ``<Node>_RequirePortConnectionCount_Cbk`` for ``"*"``).
+        on_read_error: Controls the read-error callback invoked when ``unpack_<Port>`` fails
+            inside a require-port dispatch wrapper:
+
+            - ``True`` (default): Emit ``<Node>_OnReadError_Cbk(apx_port_id_t, apx_error_t)``
+              whenever at least one require-port data callback is enabled.
+            - ``False``: Omit the read-error callback.
+            - ``str``: Custom C function name for the read-error callback.
+    """
+
+    require_ports: bool | Sequence[str] | Mapping[str, str] = False
+    provide_count: bool | str | Sequence[str] | Mapping[str, str] = False
+    require_count: bool | str | Sequence[str] | Mapping[str, str] = False
+    on_read_error: bool | str = True
+
+    @classmethod
+    def all(cls) -> CallbackConfig:
+        """Return a :class:`CallbackConfig` enabling per-port data, count, and read-error callbacks."""
+        return cls(
+            require_ports=True,
+            provide_count=True,
+            require_count=True,
+            on_read_error=True,
+        )
+
+
 @dataclass
-class GeneratorConfig:
+class GeneratorConfig:  # pylint: disable=too-many-instance-attributes
     """Configuration options for :class:`~apx.generator.node_generator.NodeGenerator`.
 
     Attributes:
@@ -105,6 +157,9 @@ class GeneratorConfig:
         omit_zero_init_data: When ``True`` and all initial port bytes for a
             direction are ``0x00``, emit ``NULL`` in ``m_node_desc`` instead of
             a zero-filled ROM array. Defaults to ``False``.
+        callbacks: Optional :class:`CallbackConfig` enabling ``ApxNode_<Name>_Cbk.h``,
+            the ROM require-port dispatch table, and ``.cout``/``.cin`` count callbacks.
+            Defaults to ``None`` (all ports polled; no callback header emitted).
         style: ``cfile`` formatting style options. Defaults to
             :func:`make_capx_style`.
     """
@@ -115,6 +170,7 @@ class GeneratorConfig:
     types_header_name: str | None = None
     create_port_types: bool = False
     omit_zero_init_data: bool = False
+    callbacks: CallbackConfig | None = None
     style: cfile.StyleOptions = field(default_factory=make_capx_style)
 
     def resolve_include_dir(self) -> Path:
@@ -145,11 +201,14 @@ class GeneratedFiles:
 
     Attributes:
         types_header: Path to the generated ``<Name>_Types.h`` header, or
-            ``None`` when no types or limit constants needed to be emitted.
+            ``None`` when no types, limits, or value-table constants needed to be emitted.
         node_header: Path to the generated ``ApxNode_<Name>.h`` header.
         node_source: Path to the generated ``ApxNode_<Name>.c`` source file.
+        callback_header: Path to the generated ``ApxNode_<Name>_Cbk.h`` header,
+            or ``None`` when no callbacks are enabled.
     """
 
     types_header: Path | None
     node_header: Path
     node_source: Path
+    callback_header: Path | None = None

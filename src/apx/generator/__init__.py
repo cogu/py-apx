@@ -1,5 +1,11 @@
 """Static C APX node code generator package."""
+from apx.generator.callback_generator import (
+    CallbackHeaderGenerator,
+    ResolvedCallbacks,
+    resolve_callbacks,
+)
 from apx.generator.config import (
+    CallbackConfig,
     GeneratedFiles,
     GeneratorConfig,
     make_capx_style,
@@ -22,11 +28,14 @@ from apx.generator.type_model import (
 )
 
 __all__ = [
+    "CallbackConfig",
+    "CallbackHeaderGenerator",
     "GeneratedFiles",
     "GeneratorConfig",
     "LimitMacros",
     "NodeGenerator",
     "NodeInput",
+    "ResolvedCallbacks",
     "ResolvedScalarPort",
     "ResolvedStaticNode",
     "ResolvedTypesModel",
@@ -40,4 +49,5 @@ __all__ = [
     "make_file_header",
     "make_include_guard",
     "make_section_banner",
+    "resolve_callbacks",
 ]

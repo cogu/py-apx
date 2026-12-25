@@ -21,6 +21,8 @@ from apx import transport
 from apx import vm
 from apx.client import Client
 from apx.generator import (
+    CallbackConfig,
+    CallbackHeaderGenerator,
     GeneratedFiles,
     GeneratorConfig,
     NodeGenerator,
@@ -30,6 +32,8 @@ from apx.writer import Writer
 
 __all__ = [
     "__version__",
+    "CallbackConfig",
+    "CallbackHeaderGenerator",
     "Client",
     "GeneratedFiles",
     "GeneratorConfig",

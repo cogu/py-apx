@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 import apx
-from apx.generator import GeneratorConfig, NodeGenerator
+from apx.generator import CallbackConfig, GeneratorConfig, NodeGenerator
 
 _TESTS_DIR = Path(__file__).resolve().parent
 _C_STUBS_INCLUDE = _TESTS_DIR / "c_stubs"
@@ -409,6 +409,96 @@ class TestNodeGeneratorLayoutAndRendering(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exceeds 'uint8_t' bounds"):
             NodeGenerator().render_strings(apx_oob)
 
+    def test_callback_config_all_on_simple_client(self) -> None:
+        node = apx.Node("SimpleClient")
+        node.append(apx.ProvidePort("IsVehicleMoving", "b", "=0"))
+        node.append(apx.RequirePort("VehicleSpeed", "S", "=0"))
+
+        cfg = GeneratorConfig(create_port_types=True, callbacks=CallbackConfig.all())
+        rendered = NodeGenerator(cfg).render_strings(node)
+        self.assertEqual(
+            set(rendered.keys()),
+            {
+                "SimpleClient_Types.h",
+                "ApxNode_SimpleClient.h",
+                "ApxNode_SimpleClient_Cbk.h",
+                "ApxNode_SimpleClient.c",
+            },
+        )
+
+        cbk_h = rendered["ApxNode_SimpleClient_Cbk.h"]
+        self.assertIn('#include "SimpleClient_Types.h"', cbk_h)
+        self.assertIn("void SimpleClient_VehicleSpeed_Cbk(VehicleSpeed_t val);", cbk_h)
+        self.assertIn("void SimpleClient_IsVehicleMoving_ConnectionCount_Cbk(apx_port_count_t count);", cbk_h)
+        self.assertIn("void SimpleClient_VehicleSpeed_ConnectionCount_Cbk(apx_port_count_t count);", cbk_h)
+        self.assertIn("void SimpleClient_OnReadError_Cbk(apx_port_id_t port_id, apx_error_t error);", cbk_h)
+
+        node_c = rendered["ApxNode_SimpleClient.c"]
+        self.assertIn('#include "ApxNode_SimpleClient_Cbk.h"', node_c)
+        self.assertIn("#include <string.h>", node_c)
+        self.assertIn(
+            "static apx_static_require_port_dispatch_func_t *const m_require_port_dispatch[APX_NUM_REQUIRE_PORTS] = {\n"
+            "  on_require_port_VehicleSpeed_written,\n"
+            "};",
+            node_c,
+        )
+        self.assertIn("handlers.require_port_dispatch = &m_require_port_dispatch[0];", node_c)
+        self.assertIn("handlers.on_provide_port_count_written = on_provide_port_count_written;", node_c)
+        self.assertIn("handlers.on_require_port_count_written = on_require_port_count_written;", node_c)
+        self.assertIn("SimpleClient_OnReadError_Cbk(APX_SIMPLECLIENT_REQUIRE_PORT_VEHICLESPEED, rc);", node_c)
+
+    def test_mixed_polled_dispatch_node_wide_count_and_validation(self) -> None:
+        node = apx.Node("MixNode")
+        node.append(apx.ProvidePort("CmdA", "C", "=0"))
+        node.append(apx.ProvidePort("CmdB", "C", "=0"))
+        node.append(apx.RequirePort("Alpha", "S", "=0"))
+        node.append(apx.RequirePort("Beta", "L", "=0"))
+        node.append(apx.RequirePort("Gamma", "b", "=0"))
+
+        cfg = GeneratorConfig(
+            callbacks=CallbackConfig(
+                require_ports={"Alpha": "App_OnAlpha", "Gamma": "App_OnGamma"},
+                provide_count=True,
+                require_count="*",
+                on_read_error=False,
+            )
+        )
+        rendered = NodeGenerator(cfg).render_strings(node)
+        self.assertIn("ApxNode_MixNode_Cbk.h", rendered)
+        cbk_h = rendered["ApxNode_MixNode_Cbk.h"]
+        # Direct scalar types require <stdbool.h> and <stdint.h> in _Cbk.h
+        self.assertIn("#include <stdbool.h>", cbk_h)
+        self.assertIn("#include <stdint.h>", cbk_h)
+        self.assertIn("void App_OnAlpha(uint16_t val);", cbk_h)
+        self.assertIn("// Port 1 (Beta) is polled via ApxNode_Read_MixNode_Beta()", cbk_h)
+        self.assertIn("void App_OnGamma(bool val);", cbk_h)
+        self.assertIn("void MixNode_CmdA_ConnectionCount_Cbk(apx_port_count_t count);", cbk_h)
+        self.assertIn("void MixNode_CmdB_ConnectionCount_Cbk(apx_port_count_t count);", cbk_h)
+        self.assertIn(
+            "void MixNode_RequirePortConnectionCount_Cbk(apx_port_id_t port_id, apx_port_count_t count);",
+            cbk_h,
+        )
+        self.assertNotIn("OnReadError", cbk_h)
+
+        node_c = rendered["ApxNode_MixNode.c"]
+        self.assertIn("on_require_port_Alpha_written, // 0", node_c)
+        self.assertIn("NULL, // 1: Beta (polled)", node_c)
+        self.assertIn("on_require_port_Gamma_written, // 2", node_c)
+        self.assertIn("switch (port_id)", node_c)
+        self.assertIn("case APX_MIXNODE_PROVIDE_PORT_CMDA:", node_c)
+        self.assertIn("case APX_MIXNODE_PROVIDE_PORT_CMDB:", node_c)
+        self.assertIn("MixNode_RequirePortConnectionCount_Cbk(port_id, count);", node_c)
+        self.assertNotIn("else", node_c)
+
+        # Validation checks
+        bad_req = GeneratorConfig(callbacks=CallbackConfig(require_ports=["CmdA"]))
+        with self.assertRaisesRegex(ValueError, "Unknown require port 'CmdA'"):
+            NodeGenerator(bad_req).render_strings(node)
+
+        bad_ident = GeneratorConfig(callbacks=CallbackConfig(require_ports={"Alpha": "123invalid"}))
+        with self.assertRaisesRegex(ValueError, "Invalid C identifier"):
+            NodeGenerator(bad_ident).render_strings(node)
+
     def test_unsupported_features_and_limit_validation(self) -> None:
         gen = NodeGenerator()
 
@@ -732,6 +822,135 @@ int main(void)
             self.assertEqual(compile_proc.returncode, 0, f"VT harness build failed:\n{compile_proc.stderr}")
             run_proc = subprocess.run([str(exe_path)], capture_output=True, text=True, check=False)
             self.assertEqual(run_proc.returncode, 0, f"VT harness exited with step {run_proc.returncode}")
+
+    def test_callbacks_and_rom_dispatch_compile_and_execute(self) -> None:
+        assert _CC_BIN is not None
+        node = apx.Node("DriveNode")
+        node.append(apx.DataType("AmbientTemp_t", "c(-40,125)"))
+        node.append(apx.ProvidePort("CmdA", "C", "=0"))
+        node.append(apx.ProvidePort("CmdB", "C", "=0"))
+        node.append(apx.RequirePort("AmbientTemp", 'T["AmbientTemp_t"]', "=20"))
+        node.append(apx.RequirePort("OdometerKm", "L", "=0"))
+        node.append(apx.RequirePort("WarningLamp", "b", "=0"))
+
+        harness_c = """\
+#include "ApxNode_DriveNode.h"
+#include "ApxNode_DriveNode_Cbk.h"
+
+static int g_temp_calls = 0;
+static AmbientTemp_t g_last_temp = 0;
+static int g_lamp_calls = 0;
+static bool g_last_lamp = false;
+static int g_err_calls = 0;
+static apx_port_id_t g_err_port = 99u;
+static apx_error_t g_err_code = APX_NO_ERROR;
+static apx_port_count_t g_cmda_cnt = 0u;
+static apx_port_count_t g_cmdb_cnt = 0u;
+static int g_req_cnt_calls = 0;
+static apx_port_count_t g_req_cnt_sum = 0u;
+
+void DriveNode_AmbientTemp_Cbk(AmbientTemp_t val) { ++g_temp_calls; g_last_temp = val; }
+void DriveNode_WarningLamp_Cbk(bool val) { ++g_lamp_calls; g_last_lamp = val; }
+void DriveNode_CmdA_ConnectionCount_Cbk(apx_port_count_t count) { g_cmda_cnt = count; }
+void DriveNode_CmdB_ConnectionCount_Cbk(apx_port_count_t count) { g_cmdb_cnt = count; }
+void DriveNode_RequirePortConnectionCount_Cbk(apx_port_id_t port_id, apx_port_count_t count)
+{
+  (void)port_id;
+  ++g_req_cnt_calls;
+  g_req_cnt_sum = (apx_port_count_t)(g_req_cnt_sum + count);
+}
+void DriveNode_OnReadError_Cbk(apx_port_id_t port_id, apx_error_t error)
+{
+  ++g_err_calls;
+  g_err_port = port_id;
+  g_err_code = error;
+}
+
+int main(void)
+{
+  struct apx_client_tag client = {0};
+  if (ApxNode_Attach_DriveNode(&client) != APX_NO_ERROR) return 1;
+  struct apx_node_instance_tag *inst = ApxNode_GetNodeInstance_DriveNode();
+  if (!inst->has_handlers) return 2;
+  if (inst->handlers.require_port_dispatch == NULL) return 3;
+
+  /* Port 0: AmbientTemp callback (valid byte 25) */
+  uint8_t valid_temp[1] = {0x19u};
+  inst->handlers.require_port_dispatch[0](NULL, valid_temp, 1u);
+  if ((g_temp_calls != 1) || (g_last_temp != 25) || (g_err_calls != 0)) return 4;
+
+  /* Port 0: AmbientTemp out-of-range byte (-50 == 0xCE) triggers OnReadError_Cbk */
+  uint8_t bad_temp[1] = {0xCEu};
+  inst->handlers.require_port_dispatch[0](NULL, bad_temp, 1u);
+  if ((g_temp_calls != 1) || (g_err_calls != 1) ||
+      (g_err_port != APX_DRIVENODE_REQUIRE_PORT_AMBIENTTEMP) ||
+      (g_err_code != APX_VALUE_RANGE_ERROR)) return 5;
+
+  /* Port 1: OdometerKm is polled -> NULL dispatch entry */
+  if (inst->handlers.require_port_dispatch[1] != NULL) return 6;
+
+  /* Port 2: WarningLamp callback */
+  uint8_t lamp_on[1] = {1u};
+  inst->handlers.require_port_dispatch[2](NULL, lamp_on, 1u);
+  if ((g_lamp_calls != 1) || !g_last_lamp) return 7;
+
+  /* Per-port provide count callbacks (switch dispatch) */
+  inst->out_cnt[0] = 3u;
+  inst->out_cnt[1] = 5u;
+  inst->handlers.on_provide_port_count_written(NULL, 0u, 2u);
+  if ((g_cmda_cnt != 3u) || (g_cmdb_cnt != 5u)) return 8;
+
+  /* Node-wide require count callback */
+  inst->in_cnt[0] = 1u;
+  inst->in_cnt[1] = 2u;
+  inst->in_cnt[2] = 4u;
+  inst->handlers.on_require_port_count_written(NULL, 0u, 3u);
+  if ((g_req_cnt_calls != 3) || (g_req_cnt_sum != 7u)) return 9;
+
+  return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inc_dir = root / "include"
+            src_dir = root / "src"
+            cfg = GeneratorConfig(
+                output_dir=root,
+                include_dir=inc_dir,
+                src_dir=src_dir,
+                callbacks=CallbackConfig(
+                    require_ports=["AmbientTemp", "WarningLamp"],
+                    provide_count=True,
+                    require_count="*",
+                    on_read_error=True,
+                ),
+            )
+            files = NodeGenerator(cfg).generate(node)
+            self.assertEqual(files.callback_header, inc_dir / "ApxNode_DriveNode_Cbk.h")
+            assert files.callback_header is not None
+            self.assertTrue(files.callback_header.is_file())
+
+            stub_path = src_dir / "runtime_stub.c"
+            stub_path.write_text(_STATIC_RUNTIME_STUB_C + "\n" + harness_c, encoding="utf-8")
+            exe_path = root / "cbk_harness"
+            cmd = [
+                _CC_BIN,
+                "-std=c99",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-Wpedantic",
+                f"-I{inc_dir}",
+                f"-I{_C_STUBS_INCLUDE}",
+                str(files.node_source),
+                str(stub_path),
+                "-o",
+                str(exe_path),
+            ]
+            compile_proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(compile_proc.returncode, 0, f"Callback harness build failed:\n{compile_proc.stderr}")
+            run_proc = subprocess.run([str(exe_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(run_proc.returncode, 0, f"Callback harness exited with step {run_proc.returncode}")
 
 
 if __name__ == "__main__":

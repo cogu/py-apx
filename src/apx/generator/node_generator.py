@@ -5,6 +5,11 @@ from collections.abc import Sequence
 from pathlib import Path
 import cfile
 import cfile.core
+from apx.generator.callback_generator import (
+    CallbackHeaderGenerator,
+    ResolvedCallbacks,
+    resolve_callbacks,
+)
 from apx.generator.config import (
     GeneratedFiles,
     GeneratorConfig,
@@ -51,6 +56,14 @@ def _build_range_condition(var_name: str, limits: LimitMacros) -> str:
     if len(checks) == 1:
         return checks[0].strip("()")
     return " || ".join(checks)
+
+
+def _zero_init_literal(port: ResolvedScalarPort) -> str:
+    if port.wire_spec.c_type == "bool":
+        return "false"
+    if not port.wire_spec.is_signed:
+        return "0ULL" if port.wire_spec.wire_size == 8 else "0u"
+    return "0LL" if port.wire_spec.wire_size == 8 else "0"
 
 
 def _format_init_comment(port: ResolvedScalarPort) -> str:
@@ -121,6 +134,7 @@ class NodeGenerator:
             (when applicable) ``<Name>_Types.h`` to their formatted C source strings.
         """
         resolved = self.resolve(node)
+        callbacks = resolve_callbacks(resolved, self._config.callbacks)
         header_name = f"ApxNode_{resolved.name}.h"
         source_name = f"ApxNode_{resolved.name}.c"
         rendered: dict[str, str] = {}
@@ -129,12 +143,17 @@ class NodeGenerator:
             type_gen = TypeHeaderGenerator(resolved, config=self._config)
             types_header_name = type_gen.filename
             rendered[types_header_name] = type_gen.write_str()
+        if callbacks.has_any_callback:
+            cbk_gen = CallbackHeaderGenerator(
+                resolved, callbacks, config=self._config, types_header_name=types_header_name
+            )
+            rendered[cbk_gen.filename] = cbk_gen.write_str()
         rendered[header_name] = self._writer.write_str(
             self._build_node_header(resolved, types_header_name, header_name),
             trim_end=False,
         )
         rendered[source_name] = self._writer.write_str(
-            self._build_node_source(resolved, header_name, source_name),
+            self._build_node_source(resolved, header_name, source_name, callbacks),
             trim_end=False,
         )
         return rendered
@@ -170,11 +189,17 @@ class NodeGenerator:
                 rendered[shared_types_name] = type_gen.write_str()
 
         for resolved in resolved_nodes:
+            callbacks = resolve_callbacks(resolved, self._config.callbacks)
             types_name = shared_types_name
             if self._config.types_header_name is None and resolved.has_types_header:
                 type_gen = TypeHeaderGenerator(resolved, config=self._config)
                 types_name = type_gen.filename
                 rendered[types_name] = type_gen.write_str()
+            if callbacks.has_any_callback:
+                cbk_gen = CallbackHeaderGenerator(
+                    resolved, callbacks, config=self._config, types_header_name=types_name
+                )
+                rendered[cbk_gen.filename] = cbk_gen.write_str()
             header_name = f"ApxNode_{resolved.name}.h"
             source_name = f"ApxNode_{resolved.name}.c"
             rendered[header_name] = self._writer.write_str(
@@ -182,7 +207,7 @@ class NodeGenerator:
                 trim_end=False,
             )
             rendered[source_name] = self._writer.write_str(
-                self._build_node_source(resolved, header_name, source_name),
+                self._build_node_source(resolved, header_name, source_name, callbacks),
                 trim_end=False,
             )
         return rendered
@@ -284,6 +309,14 @@ class NodeGenerator:
         types_header_name: str | None,
         types_path: Path | None,
     ) -> GeneratedFiles:
+        callbacks = resolve_callbacks(resolved, self._config.callbacks)
+        cbk_path: Path | None = None
+        if callbacks.has_any_callback:
+            cbk_gen = CallbackHeaderGenerator(
+                resolved, callbacks, config=self._config, types_header_name=types_header_name
+            )
+            cbk_path = cbk_gen.write_file(dest_dir=inc_dir)
+
         header_name = f"ApxNode_{resolved.name}.h"
         header_path = inc_dir / header_name
         self._writer.write_file(
@@ -294,7 +327,7 @@ class NodeGenerator:
         source_name = f"ApxNode_{resolved.name}.c"
         source_path = src_dir / source_name
         self._writer.write_file(
-            self._build_node_source(resolved, header_name, source_name),
+            self._build_node_source(resolved, header_name, source_name, callbacks),
             str(source_path),
         )
 
@@ -302,6 +335,7 @@ class NodeGenerator:
             types_header=types_path,
             node_header=header_path,
             node_source=source_path,
+            callback_header=cbk_path,
         )
 
     def _make_lifecycle_functions(
@@ -356,6 +390,30 @@ class NodeGenerator:
                 _C.variable("buf", _C.type("uint8_t", const=True), pointer=True),
                 _C.variable("size", "apx_size_t"),
                 _C.variable("val", port.c_type_name, pointer=True),
+            ],
+        )
+
+    def _make_dispatch_wrapper_function(self, port: ResolvedScalarPort) -> cfile.core.Function:
+        return _C.function(
+            f"on_require_port_{port.name}_written",
+            "void",
+            static=True,
+            params=[
+                _C.variable("arg", "void", pointer=True),
+                _C.variable("data", _C.type("uint8_t", const=True), pointer=True),
+                _C.variable("size", "apx_size_t"),
+            ],
+        )
+
+    def _make_count_handler_function(self, direction: str) -> cfile.core.Function:
+        return _C.function(
+            f"on_{direction}_port_count_written",
+            "void",
+            static=True,
+            params=[
+                _C.variable("arg", "void", pointer=True),
+                _C.variable("first_port_id", "apx_port_id_t"),
+                _C.variable("num_ports", "apx_size_t"),
             ],
         )
 
@@ -417,6 +475,7 @@ class NodeGenerator:
         resolved: ResolvedStaticNode,
         header_name: str,
         source_name: str,
+        callbacks: ResolvedCallbacks,
     ) -> cfile.core.Sequence:
         code = _C.sequence([
             make_file_header(source_name, f"Generated static APX node implementation ({resolved.name})"),
@@ -426,33 +485,45 @@ class NodeGenerator:
         # INCLUDES
         code.extend(make_section_banner("INCLUDES"))
         code.append(_C.include_directive(header_name))
+        if callbacks.has_any_callback:
+            code.append(_C.include_directive(callbacks.cbk_header_name))
         code.append(_C.include_directive("apx/static_node.h"))
         code.append(_C.include_directive("pack.h"))
         code.append(_C.include_directive("stddef.h", sys=True))
+        if callbacks.has_any_callback:
+            code.append(_C.include_directive("string.h", sys=True))
         code.append(_C.blank())
 
         # PRIVATE CONSTANTS AND DATA TYPES
         self._append_private_constants(code, resolved)
 
-        # PRIVATE FUNCTION PROTOTYPES (only when require ports exist)
-        if resolved.require_ports:
+        # PRIVATE FUNCTION PROTOTYPES
+        has_private_fns = bool(resolved.require_ports) or callbacks.has_any_callback
+        if has_private_fns:
             code.append(_C.blank())
             code.extend(make_section_banner("PRIVATE FUNCTION PROTOTYPES"))
             for port in resolved.require_ports:
                 code.append(_C.declaration_statement(self._make_unpack_helper_function(port)))
+            for port in resolved.require_ports:
+                if port.port_id in callbacks.require_port_callbacks:
+                    code.append(_C.declaration_statement(self._make_dispatch_wrapper_function(port)))
+            if callbacks.has_provide_count_handler:
+                code.append(_C.declaration_statement(self._make_count_handler_function("provide")))
+            if callbacks.has_require_count_handler:
+                code.append(_C.declaration_statement(self._make_count_handler_function("require")))
 
         # PRIVATE VARIABLES
         code.append(_C.blank())
-        self._append_private_variables(code, resolved)
+        self._append_private_variables(code, resolved, callbacks)
 
         # PUBLIC FUNCTIONS
         code.append(_C.blank())
-        self._append_public_functions(code, resolved)
+        self._append_public_functions(code, resolved, callbacks)
 
-        # PRIVATE FUNCTIONS (only when require ports exist)
-        if resolved.require_ports:
+        # PRIVATE FUNCTIONS
+        if has_private_fns:
             code.append(_C.blank())
-            self._append_private_functions(code, resolved)
+            self._append_private_functions(code, resolved, callbacks)
 
         return code
 
@@ -496,6 +567,7 @@ class NodeGenerator:
         self,
         code: cfile.core.Sequence,
         resolved: ResolvedStaticNode,
+        callbacks: ResolvedCallbacks,
     ) -> None:
         node_data = resolved.node_instance.node_data
         code.extend(make_section_banner("PRIVATE VARIABLES"))
@@ -547,6 +619,30 @@ class NodeGenerator:
             offset_items = [_offset_macro(p) for p in resolved.require_ports] + ["APX_IN_PORT_DATA_LEN"]
             code.append(_C.declaration_statement(off_var, _C.array_initializer(offset_items)))
 
+        if callbacks.has_require_dispatch:
+            code.append(_C.blank())
+            disp_var = _C.variable(
+                "m_require_port_dispatch",
+                "apx_static_require_port_dispatch_func_t",
+                static=True,
+                pointer=True,
+                const=True,
+                array="APX_NUM_REQUIRE_PORTS",
+            )
+            use_comments = len(resolved.require_ports) > 1 or (
+                len(callbacks.require_port_callbacks) < len(resolved.require_ports)
+            )
+            disp_items: list[str | cfile.core.InitializerEntry] = []
+            for port in resolved.require_ports:
+                if port.port_id in callbacks.require_port_callbacks:
+                    fn_name = f"on_require_port_{port.name}_written"
+                    disp_items.append(
+                        _C.init_entry(fn_name, comment=str(port.port_id)) if use_comments else fn_name
+                    )
+                else:
+                    disp_items.append(_C.init_entry("NULL", comment=f"{port.port_id}: {port.name} (polled)"))
+            code.append(_C.declaration_statement(disp_var, _C.array_initializer(disp_items)))
+
         code.append(_C.blank())
         desc_init = _C.struct_initializer([
             _C.str_literal(resolved.name),
@@ -581,6 +677,7 @@ class NodeGenerator:
         self,
         code: cfile.core.Sequence,
         resolved: ResolvedStaticNode,
+        callbacks: ResolvedCallbacks,
     ) -> None:
         node_name = resolved.name
         code.extend(make_section_banner("PUBLIC FUNCTIONS"))
@@ -592,10 +689,34 @@ class NodeGenerator:
                 "client == NULL",
                 _C.sequence([_C.return_statement("APX_INVALID_ARGUMENT_ERROR")]),
             ),
-            _C.return_statement(
-                _C.fn_call("apx_client_attach_static_node", ["client", "&m_node_desc", "NULL", "&m_node"])
-            ),
         ])
+        if callbacks.has_any_callback:
+            attach_body.append(_C.declaration_statement(_C.variable("handlers", "apx_static_node_handlers_t")))
+            attach_body.append(_C.statement(_C.fn_call("memset", ["&handlers", "0", "sizeof(handlers)"])))
+            if callbacks.has_require_dispatch:
+                attach_body.append(
+                    _C.statement(_C.assignment("handlers.require_port_dispatch", "&m_require_port_dispatch[0]"))
+                )
+            if callbacks.has_provide_count_handler:
+                attach_body.append(
+                    _C.statement(
+                        _C.assignment("handlers.on_provide_port_count_written", "on_provide_port_count_written")
+                    )
+                )
+            if callbacks.has_require_count_handler:
+                attach_body.append(
+                    _C.statement(
+                        _C.assignment("handlers.on_require_port_count_written", "on_require_port_count_written")
+                    )
+                )
+            handlers_arg = "&handlers"
+        else:
+            handlers_arg = "NULL"
+        attach_body.append(
+            _C.return_statement(
+                _C.fn_call("apx_client_attach_static_node", ["client", "&m_node_desc", handlers_arg, "&m_node"])
+            )
+        )
         code.append(_C.declaration(attach_fn, attach_body))
 
         code.append(_C.blank())
@@ -724,12 +845,123 @@ class NodeGenerator:
         self,
         code: cfile.core.Sequence,
         resolved: ResolvedStaticNode,
+        callbacks: ResolvedCallbacks,
     ) -> None:
         code.extend(make_section_banner("PRIVATE FUNCTIONS"))
-        for idx, port in enumerate(resolved.require_ports):
-            if idx > 0:
+        emitted_any = False
+        for port in resolved.require_ports:
+            if emitted_any:
                 code.append(_C.blank())
             code.append(self._build_unpack_helper_definition(port))
+            emitted_any = True
+
+        for port in resolved.require_ports:
+            cbk_name = callbacks.require_port_callbacks.get(port.port_id)
+            if cbk_name is not None:
+                if emitted_any:
+                    code.append(_C.blank())
+                code.append(self._build_dispatch_wrapper_definition(resolved.name, port, cbk_name, callbacks))
+                emitted_any = True
+
+        if callbacks.has_provide_count_handler:
+            if emitted_any:
+                code.append(_C.blank())
+            code.append(
+                self._build_count_handler_definition(
+                    resolved.name,
+                    "provide",
+                    resolved.provide_ports,
+                    callbacks.provide_count_per_port,
+                    callbacks.provide_count_node_wide,
+                )
+            )
+            emitted_any = True
+
+        if callbacks.has_require_count_handler:
+            if emitted_any:
+                code.append(_C.blank())
+            code.append(
+                self._build_count_handler_definition(
+                    resolved.name,
+                    "require",
+                    resolved.require_ports,
+                    callbacks.require_count_per_port,
+                    callbacks.require_count_node_wide,
+                )
+            )
+
+    def _build_dispatch_wrapper_definition(
+        self,
+        node_name: str,
+        port: ResolvedScalarPort,
+        cbk_name: str,
+        callbacks: ResolvedCallbacks,
+    ) -> cfile.core.Declaration:
+        fn = self._make_dispatch_wrapper_function(port)
+        val_var = _C.variable("val", port.c_type_name)
+        rc_var = _C.variable("rc", "apx_error_t", const=True)
+        if_stmt = _C.if_statement(
+            "rc == APX_NO_ERROR",
+            _C.sequence([_C.statement(_C.fn_call(cbk_name, ["val"]))]),
+        )
+        if callbacks.on_read_error_cbk is not None:
+            if_stmt.else_branch(
+                _C.sequence([
+                    _C.statement(_C.fn_call(callbacks.on_read_error_cbk, [_port_id_macro(node_name, port), "rc"]))
+                ])
+            )
+        body = _C.sequence([
+            _C.statement("(void)arg"),
+            _C.declaration_statement(val_var, _zero_init_literal(port)),
+            _C.declaration_statement(rc_var, _C.fn_call(f"unpack_{port.name}", ["data", "size", "&val"])),
+            if_stmt,
+        ])
+        return _C.declaration(fn, body)
+
+    def _build_count_handler_definition(  # pylint: disable=too-many-arguments, too-many-positional-arguments
+        self,
+        node_name: str,
+        direction: str,
+        ports: tuple[ResolvedScalarPort, ...],
+        per_port_map: dict[int, str],
+        node_wide_cbk: str | None,
+    ) -> cfile.core.Declaration:
+        fn = self._make_count_handler_function(direction)
+        getter_fn = f"apx_static_node_get_{direction}_port_connection_count"
+        loop_body = _C.sequence([
+            _C.declaration_statement(_C.variable("port_id", "apx_port_id_t", const=True), "first_port_id + i"),
+            _C.declaration_statement(
+                _C.variable("count", "apx_port_count_t", const=True),
+                _C.fn_call(getter_fn, ["m_node", "port_id"]),
+            ),
+        ])
+        if node_wide_cbk is not None:
+            loop_body.append(_C.statement(_C.fn_call(node_wide_cbk, ["port_id", "count"])))
+        else:
+            active_ports = [port for port in ports if port.port_id in per_port_map]
+            if len(active_ports) == 1:
+                port = active_ports[0]
+                loop_body.append(
+                    _C.if_statement(
+                        f"port_id == {_port_id_macro(node_name, port)}",
+                        _C.sequence([_C.statement(_C.fn_call(per_port_map[port.port_id], ["count"]))]),
+                    )
+                )
+            else:
+                cases = _C.sequence()
+                for port in active_ports:
+                    cases.append(_C.switch_label(_port_id_macro(node_name, port)))
+                    cases.append(_C.statement(_C.fn_call(per_port_map[port.port_id], ["count"])))
+                    cases.append(_C.break_statement())
+                cases.append(_C.switch_default())
+                cases.append(_C.break_statement())
+                loop_body.append(_C.switch_statement("port_id", cases))
+
+        body = _C.sequence([
+            _C.statement("(void)arg"),
+            _C.for_loop("apx_size_t i = 0u", "i < num_ports", "++i", loop_body),
+        ])
+        return _C.declaration(fn, body)
 
     def _build_unpack_helper_definition(self, port: ResolvedScalarPort) -> cfile.core.Declaration:
         fn = self._make_unpack_helper_function(port)
