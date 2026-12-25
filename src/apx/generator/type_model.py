@@ -1,6 +1,7 @@
 """Semantic bridge from finalized APX nodes to ``autosar.model`` C types and wire metadata."""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from autosar.model import ImplementationModel, RangeConstant
 import autosar.model.element as ar_model_elem
@@ -8,6 +9,8 @@ import apx.base as apx_base
 import apx.model as apx_model
 from apx.parser.node import NodeParser
 from apx.runtime.node_instance import NodeInstance, PortInstance
+
+NodeInput = apx_model.Node | apx_base.Node | NodeInstance | str
 
 
 @dataclass(frozen=True)
@@ -132,6 +135,30 @@ class ResolvedScalarPort:
 
 
 @dataclass(frozen=True)
+class ResolvedTypesModel:
+    """Merged C type and range-limit declarations for a single-node or shared ``*_Types.h`` header.
+
+    Attributes:
+        title: Descriptive header target label (for example ``"static node TempSensor"``).
+        impl_model: Populated XML-free :class:`autosar.model.ImplementationModel` holding C types.
+        limit_macros: Ordered tuple of deduplicated :class:`LimitMacros`.
+        uses_stdbool: ``True`` if ``<stdbool.h>`` is required.
+        uses_stdint: ``True`` if ``<stdint.h>`` is required.
+    """
+
+    title: str
+    impl_model: ImplementationModel
+    limit_macros: tuple[LimitMacros, ...]
+    uses_stdbool: bool
+    uses_stdint: bool
+
+    @property
+    def has_content(self) -> bool:
+        """Return ``True`` if this types model has at least one typedef or macro to emit."""
+        return bool(self.impl_model.get_ordered_implementation_types() or self.limit_macros)
+
+
+@dataclass(frozen=True)
 class ResolvedStaticNode:
     """Complete resolved representation of a static APX node ready for C emission.
 
@@ -170,6 +197,16 @@ class ResolvedStaticNode:
         return any(
             port.c_type_name == port.wire_spec.c_type and port.wire_spec.c_type != "bool"
             for port in (*self.provide_ports, *self.require_ports)
+        )
+
+    def as_types_model(self) -> ResolvedTypesModel:
+        """Return a :class:`ResolvedTypesModel` view of this node's signal types and limit macros."""
+        return ResolvedTypesModel(
+            title=f"static node {self.name}",
+            impl_model=self.impl_model,
+            limit_macros=self.limit_macros,
+            uses_stdbool=self.uses_stdbool,
+            uses_stdint=self.uses_stdint,
         )
 
 
@@ -268,21 +305,10 @@ def _validate_scalar_port(model_port: apx_model.Port) -> ScalarWireSpec:
     return spec
 
 
-def _prepare_validated_node_instance(
-    node: apx_model.Node | apx_base.Node | NodeInstance | str,
-) -> NodeInstance:
+def _prepare_validated_node_instance(node: NodeInput) -> NodeInstance:
     model_node = node.model_node if isinstance(node, NodeInstance) else _finalize_model_node(node)
-    all_ports = (*model_node.provide_ports, *model_node.require_ports)
-    if not all_ports:
-        raise NotImplementedError(
-            f"Node '{model_node.name}': nodes without ports are not yet supported in py-apx"
-        )
-    if len(all_ports) > 1:
-        raise NotImplementedError(
-            f"Node '{model_node.name}' has {len(all_ports)} ports: "
-            "multiple ports are not yet supported in py-apx"
-        )
-    _validate_scalar_port(all_ports[0])
+    for model_port in (*model_node.provide_ports, *model_node.require_ports):
+        _validate_scalar_port(model_port)
     return node if isinstance(node, NodeInstance) else NodeInstance(model_node)
 
 
@@ -393,8 +419,28 @@ def _resolve_single_port(
     )
 
 
+def _collect_header_includes(
+    impl_model: ImplementationModel,
+    limit_macros: Sequence[LimitMacros],
+) -> tuple[bool, bool]:
+    uses_stdbool = False
+    uses_stdint = False
+    for dt in impl_model.get_ordered_implementation_types():
+        if isinstance(dt, ar_model_elem.ScalarType):
+            if dt.base_type.native_declaration == "bool":
+                uses_stdbool = True
+            else:
+                uses_stdint = True
+    for lim in limit_macros:
+        if lim.wire_spec.c_type == "bool":
+            uses_stdbool = True
+        else:
+            uses_stdint = True
+    return uses_stdbool, uses_stdint
+
+
 def build_static_node_model(
-    node: apx_model.Node | apx_base.Node | NodeInstance | str,
+    node: NodeInput,
     *,
     create_port_types: bool = False,
 ) -> ResolvedStaticNode:
@@ -435,20 +481,7 @@ def build_static_node_model(
         for p in node_instance.require_ports
     )
 
-    ordered_types = impl_model.get_ordered_implementation_types()
-    uses_stdbool = False
-    uses_stdint = False
-    for dt in ordered_types:
-        if isinstance(dt, ar_model_elem.ScalarType):
-            if dt.base_type.native_declaration == "bool":
-                uses_stdbool = True
-            else:
-                uses_stdint = True
-    for lim in limit_list:
-        if lim.wire_spec.c_type == "bool":
-            uses_stdbool = True
-        else:
-            uses_stdint = True
+    uses_stdbool, uses_stdint = _collect_header_includes(impl_model, limit_list)
 
     return ResolvedStaticNode(
         node_instance=node_instance,
@@ -456,6 +489,92 @@ def build_static_node_model(
         limit_macros=tuple(limit_list),
         provide_ports=provide_resolved,
         require_ports=require_resolved,
+        uses_stdbool=uses_stdbool,
+        uses_stdint=uses_stdint,
+    )
+
+
+def _merge_scalar_type(merged_model: ImplementationModel, dt: ar_model_elem.DataType) -> None:
+    if not isinstance(dt, ar_model_elem.ScalarType):
+        raise NotImplementedError(f"Type element '{type(dt).__name__}' is not yet supported in py-apx")
+    native_decl = dt.base_type.native_declaration
+    assert native_decl is not None
+    existing = merged_model.find(dt.symbol_name)
+    if existing is None:
+        merged_model.create_scalar_type(dt.symbol_name, native_decl)
+        return
+    if not isinstance(existing, ar_model_elem.ScalarType) or existing.base_type.native_declaration != native_decl:
+        existing_decl = (
+            existing.base_type.native_declaration
+            if isinstance(existing, ar_model_elem.ScalarType)
+            else type(existing).__name__
+        )
+        raise ValueError(
+            f"Conflicting definitions for shared type '{dt.symbol_name}': "
+            f"'{existing_decl}' vs '{native_decl}'"
+        )
+
+
+def _merge_limit_macro(
+    lim: LimitMacros,
+    merged_limits: list[LimitMacros],
+    seen_limits: dict[tuple[str, str], LimitMacros],
+) -> None:
+    key = (lim.lower_macro, lim.upper_macro)
+    existing = seen_limits.get(key)
+    if existing is None:
+        seen_limits[key] = lim
+        merged_limits.append(lim)
+        return
+    if (
+        existing.cast_type != lim.cast_type
+        or existing.range_constant.lower_limit != lim.range_constant.lower_limit
+        or existing.range_constant.upper_limit != lim.range_constant.upper_limit
+    ):
+        raise ValueError(
+            f"Conflicting definitions for shared limit macros '{lim.lower_macro}' / '{lim.upper_macro}'"
+        )
+
+
+def build_shared_types_model(
+    nodes: Sequence[ResolvedStaticNode | NodeInput],
+    *,
+    title: str = "shared static APX nodes",
+    create_port_types: bool = False,
+) -> ResolvedTypesModel:
+    """Merge and deduplicate C types and range limits across multiple APX nodes.
+
+    Args:
+        nodes: Sequence of resolved or raw APX nodes sharing a common ``*_Types.h`` header.
+        title: Human-readable target description used in the header ``\\brief`` line.
+        create_port_types: Forwarded to :func:`build_static_node_model` for raw node inputs.
+
+    Returns:
+        A merged :class:`ResolvedTypesModel` preserving first-seen declaration order.
+
+    Raises:
+        ValueError: If two nodes define the same type or limit macro name with incompatible definitions.
+    """
+    merged_model = ImplementationModel.standalone(base_types="c99")
+    merged_limits: list[LimitMacros] = []
+    seen_limits: dict[tuple[str, str], LimitMacros] = {}
+
+    for item in nodes:
+        resolved = (
+            item
+            if isinstance(item, ResolvedStaticNode)
+            else build_static_node_model(item, create_port_types=create_port_types)
+        )
+        for dt in resolved.impl_model.get_ordered_implementation_types():
+            _merge_scalar_type(merged_model, dt)
+        for lim in resolved.limit_macros:
+            _merge_limit_macro(lim, merged_limits, seen_limits)
+
+    uses_stdbool, uses_stdint = _collect_header_includes(merged_model, merged_limits)
+    return ResolvedTypesModel(
+        title=title,
+        impl_model=merged_model,
+        limit_macros=tuple(merged_limits),
         uses_stdbool=uses_stdbool,
         uses_stdint=uses_stdint,
     )

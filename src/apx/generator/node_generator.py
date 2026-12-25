@@ -1,11 +1,10 @@
 """Static C APX node header and source generator (``ApxNode_<Name>.h`` and ``.c``)."""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 import cfile
 import cfile.core
-import apx.base as apx_base
-import apx.model as apx_model
 from apx.generator.config import (
     GeneratedFiles,
     GeneratorConfig,
@@ -16,11 +15,12 @@ from apx.generator.config import (
 from apx.generator.type_generator import TypeHeaderGenerator, make_include_guard
 from apx.generator.type_model import (
     LimitMacros,
+    NodeInput,
     ResolvedScalarPort,
     ResolvedStaticNode,
+    build_shared_types_model,
     build_static_node_model,
 )
-from apx.runtime.node_instance import NodeInstance
 
 _C = cfile.CFactory()
 _CLIENT_STRUCT = _C.struct("apx_client_tag")
@@ -95,10 +95,7 @@ class NodeGenerator:
         """Return the active :class:`~apx.generator.config.GeneratorConfig`."""
         return self._config
 
-    def resolve(
-        self,
-        node: apx_model.Node | apx_base.Node | NodeInstance | str,
-    ) -> ResolvedStaticNode:
+    def resolve(self, node: NodeInput) -> ResolvedStaticNode:
         """Validate and resolve ``node`` into a :class:`~apx.generator.type_model.ResolvedStaticNode`.
 
         Args:
@@ -113,10 +110,7 @@ class NodeGenerator:
             create_port_types=self._config.create_port_types,
         )
 
-    def render_strings(
-        self,
-        node: apx_model.Node | apx_base.Node | NodeInstance | str,
-    ) -> dict[str, str]:
+    def render_strings(self, node: NodeInput) -> dict[str, str]:
         """Render all generated C files for ``node`` in memory as a ``filename -> source`` mapping.
 
         Args:
@@ -145,9 +139,57 @@ class NodeGenerator:
         )
         return rendered
 
+    def render_nodes(self, nodes: Sequence[NodeInput]) -> dict[str, str]:
+        """Render C files for multiple nodes, sharing ``types_header_name`` when configured.
+
+        When ``config.types_header_name`` is set, all nodes share a single merged
+        and deduplicated types header. Otherwise each node renders its own
+        ``<Name>_Types.h`` (when non-empty).
+
+        Args:
+            nodes: Sequence of APX node definitions.
+
+        Returns:
+            Dictionary mapping each generated filename to its formatted C source string.
+
+        Raises:
+            ValueError: If two nodes share the same node name or define conflicting shared types.
+        """
+        resolved_nodes = self._resolve_unique_nodes(nodes)
+        rendered: dict[str, str] = {}
+        shared_types_name: str | None = None
+
+        if self._config.types_header_name is not None:
+            merged = build_shared_types_model(
+                resolved_nodes,
+                create_port_types=self._config.create_port_types,
+            )
+            if merged.has_content:
+                type_gen = TypeHeaderGenerator(merged, config=self._config)
+                shared_types_name = type_gen.filename
+                rendered[shared_types_name] = type_gen.write_str()
+
+        for resolved in resolved_nodes:
+            types_name = shared_types_name
+            if self._config.types_header_name is None and resolved.has_types_header:
+                type_gen = TypeHeaderGenerator(resolved, config=self._config)
+                types_name = type_gen.filename
+                rendered[types_name] = type_gen.write_str()
+            header_name = f"ApxNode_{resolved.name}.h"
+            source_name = f"ApxNode_{resolved.name}.c"
+            rendered[header_name] = self._writer.write_str(
+                self._build_node_header(resolved, types_name, header_name),
+                trim_end=False,
+            )
+            rendered[source_name] = self._writer.write_str(
+                self._build_node_source(resolved, header_name, source_name),
+                trim_end=False,
+            )
+        return rendered
+
     def generate(
         self,
-        node: apx_model.Node | apx_base.Node | NodeInstance | str,
+        node: NodeInput,
         output_dir: str | Path | None = None,
     ) -> GeneratedFiles:
         """Generate and write ``ApxNode_<Name>.h``, ``ApxNode_<Name>.c``, and optional ``<Name>_Types.h`` to disk.
@@ -161,10 +203,7 @@ class NodeGenerator:
             A :class:`~apx.generator.config.GeneratedFiles` record containing the written paths.
         """
         resolved = self.resolve(node)
-        inc_dir = Path(output_dir) if output_dir is not None else self._config.resolve_include_dir()
-        src_dir = Path(output_dir) if output_dir is not None else self._config.resolve_src_dir()
-        inc_dir.mkdir(parents=True, exist_ok=True)
-        src_dir.mkdir(parents=True, exist_ok=True)
+        inc_dir, src_dir = self._prepare_output_dirs(output_dir)
 
         types_path: Path | None = None
         types_header_name: str | None = None
@@ -173,6 +212,78 @@ class NodeGenerator:
             types_path = type_gen.write_file(dest_dir=inc_dir)
             types_header_name = type_gen.filename
 
+        return self._write_node_files(resolved, inc_dir, src_dir, types_header_name, types_path)
+
+    def generate_nodes(
+        self,
+        nodes: Sequence[NodeInput],
+        output_dir: str | Path | None = None,
+    ) -> list[GeneratedFiles]:
+        """Generate and write files for multiple nodes, sharing ``types_header_name`` when configured.
+
+        Args:
+            nodes: Sequence of APX node definitions.
+            output_dir: Optional output directory override (overrides both
+                ``include_dir`` and ``src_dir`` when supplied).
+
+        Returns:
+            List of :class:`~apx.generator.config.GeneratedFiles` records in the same order as ``nodes``.
+
+        Raises:
+            ValueError: If two nodes share the same node name or define conflicting shared types.
+        """
+        resolved_nodes = self._resolve_unique_nodes(nodes)
+        inc_dir, src_dir = self._prepare_output_dirs(output_dir)
+
+        shared_types_path: Path | None = None
+        shared_types_name: str | None = None
+        if self._config.types_header_name is not None:
+            merged = build_shared_types_model(
+                resolved_nodes,
+                create_port_types=self._config.create_port_types,
+            )
+            if merged.has_content:
+                type_gen = TypeHeaderGenerator(merged, config=self._config)
+                shared_types_path = type_gen.write_file(dest_dir=inc_dir)
+                shared_types_name = type_gen.filename
+
+        results: list[GeneratedFiles] = []
+        for resolved in resolved_nodes:
+            types_path = shared_types_path
+            types_name = shared_types_name
+            if self._config.types_header_name is None and resolved.has_types_header:
+                type_gen = TypeHeaderGenerator(resolved, config=self._config)
+                types_path = type_gen.write_file(dest_dir=inc_dir)
+                types_name = type_gen.filename
+            results.append(self._write_node_files(resolved, inc_dir, src_dir, types_name, types_path))
+        return results
+
+    def _resolve_unique_nodes(self, nodes: Sequence[NodeInput]) -> list[ResolvedStaticNode]:
+        resolved_nodes: list[ResolvedStaticNode] = []
+        seen_names: set[str] = set()
+        for node in nodes:
+            resolved = self.resolve(node)
+            if resolved.name in seen_names:
+                raise ValueError(f"Duplicate node name '{resolved.name}' in multi-node generation")
+            seen_names.add(resolved.name)
+            resolved_nodes.append(resolved)
+        return resolved_nodes
+
+    def _prepare_output_dirs(self, output_dir: str | Path | None) -> tuple[Path, Path]:
+        inc_dir = Path(output_dir) if output_dir is not None else self._config.resolve_include_dir()
+        src_dir = Path(output_dir) if output_dir is not None else self._config.resolve_src_dir()
+        inc_dir.mkdir(parents=True, exist_ok=True)
+        src_dir.mkdir(parents=True, exist_ok=True)
+        return inc_dir, src_dir
+
+    def _write_node_files(
+        self,
+        resolved: ResolvedStaticNode,
+        inc_dir: Path,
+        src_dir: Path,
+        types_header_name: str | None,
+        types_path: Path | None,
+    ) -> GeneratedFiles:
         header_name = f"ApxNode_{resolved.name}.h"
         header_path = inc_dir / header_name
         self._writer.write_file(
@@ -271,11 +382,11 @@ class NodeGenerator:
         body.extend(make_section_banner("PUBLIC CONSTANTS AND DATA TYPES"))
         body.append(_C.statement(_CLIENT_STRUCT))
         body.append(_C.statement(_NODE_INST_STRUCT))
-        body.append(_C.blank())
-
         all_ports = (*resolved.provide_ports, *resolved.require_ports)
-        for port in all_ports:
-            body.append(_C.define_directive(_port_id_macro(node_name, port), f"((apx_port_id_t){port.port_id}u)"))
+        if all_ports:
+            body.append(_C.blank())
+            for port in all_ports:
+                body.append(_C.define_directive(_port_id_macro(node_name, port), f"((apx_port_id_t){port.port_id}u)"))
 
         body.append(_C.blank())
         body.extend(make_section_banner("PUBLIC FUNCTION PROTOTYPES"))
@@ -288,11 +399,12 @@ class NodeGenerator:
             body.append(_C.declaration_statement(is_conn_fn))
             body.append(_C.declaration_statement(get_cnt_fn))
 
-        body.append(_C.blank())
-        for port in resolved.provide_ports:
-            body.append(_C.declaration_statement(self._make_write_function(node_name, port)))
-        for port in resolved.require_ports:
-            body.append(_C.declaration_statement(self._make_read_function(node_name, port)))
+        if all_ports:
+            body.append(_C.blank())
+            for port in resolved.provide_ports:
+                body.append(_C.declaration_statement(self._make_write_function(node_name, port)))
+            for port in resolved.require_ports:
+                body.append(_C.declaration_statement(self._make_read_function(node_name, port)))
 
         doc = _C.sequence([
             make_file_header(header_name, f"Generated static APX node API for {node_name}"),

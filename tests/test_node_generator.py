@@ -25,10 +25,12 @@ struct apx_client_tag
 struct apx_node_instance_tag
 {
   apx_static_node_desc_t const *desc;
+  apx_static_node_handlers_t handlers;
+  bool has_handlers;
   uint8_t out_buf[64];
   uint8_t in_buf[64];
-  apx_port_count_t out_cnt;
-  apx_port_count_t in_cnt;
+  apx_port_count_t out_cnt[16];
+  apx_port_count_t in_cnt[16];
   bool connected;
 };
 
@@ -40,7 +42,6 @@ apx_error_t apx_client_attach_static_node(
   apx_static_node_handlers_t const *handlers,
   struct apx_node_instance_tag **out_node)
 {
-  (void)handlers;
   if ((self == NULL) || (desc == NULL) || (out_node == NULL))
   {
     return APX_INVALID_ARGUMENT_ERROR;
@@ -55,6 +56,11 @@ apx_error_t apx_client_attach_static_node(
   }
   memset(&g_inst, 0, sizeof(g_inst));
   g_inst.desc = desc;
+  if (handlers != NULL)
+  {
+    g_inst.handlers = *handlers;
+    g_inst.has_handlers = true;
+  }
   g_inst.connected = true;
   if ((desc->provide_init_data != NULL) && (desc->provide_data_size > 0u))
   {
@@ -98,13 +104,13 @@ bool apx_static_node_is_connected(struct apx_node_instance_tag const *self)
 apx_port_count_t apx_static_node_get_provide_port_connection_count(
   struct apx_node_instance_tag const *self, apx_port_id_t port_id)
 {
-  return ((self != NULL) && (port_id == 0u)) ? self->out_cnt : 0u;
+  return ((self != NULL) && (port_id < 16u)) ? self->out_cnt[port_id] : 0u;
 }
 
 apx_port_count_t apx_static_node_get_require_port_connection_count(
   struct apx_node_instance_tag const *self, apx_port_id_t port_id)
 {
-  return ((self != NULL) && (port_id == 0u)) ? self->in_cnt : 0u;
+  return ((self != NULL) && (port_id < 16u)) ? self->in_cnt[port_id] : 0u;
 }
 """
 
@@ -235,17 +241,96 @@ class TestNodeGeneratorLayoutAndRendering(unittest.TestCase):
             self.assertIn('#include "SharedLamp_Types.h"', hdr_text)
             self.assertIn("apx_error_t ApxNode_Write_LampNode_WarningLamp(WarningLamp_t val);", hdr_text)
 
+    def test_multi_port_bidirectional_node_offsets_and_init_data(self) -> None:
+        node = apx.Node("DriveController")
+        node.append(apx.DataType("AmbientTemp_t", "c(-40,125)"))
+        node.append(apx.ProvidePort("IsVehicleMoving", "b", "=0"))
+        node.append(apx.ProvidePort("TorqueCmd", "s(-500,500)", "=-10"))
+        node.append(apx.RequirePort("AmbientTemp", 'T["AmbientTemp_t"]', "=20"))
+        node.append(apx.RequirePort("VehicleSpeed", "S", "=100"))
+        node.append(apx.RequirePort("OdometerKm", "L(0,1000000)", "=1024"))
+
+        rendered = NodeGenerator().render_strings(node)
+        self.assertEqual(
+            set(rendered.keys()),
+            {"DriveController_Types.h", "ApxNode_DriveController.h", "ApxNode_DriveController.c"},
+        )
+
+        node_h = rendered["ApxNode_DriveController.h"]
+        # Finalized ports are sorted alphabetically by direction:
+        # Provide: IsVehicleMoving (0), TorqueCmd (1)
+        # Require: AmbientTemp (0), OdometerKm (1), VehicleSpeed (2)
+        self.assertIn("#define APX_DRIVECONTROLLER_PROVIDE_PORT_ISVEHICLEMOVING ((apx_port_id_t)0u)", node_h)
+        self.assertIn("#define APX_DRIVECONTROLLER_PROVIDE_PORT_TORQUECMD ((apx_port_id_t)1u)", node_h)
+        self.assertIn("#define APX_DRIVECONTROLLER_REQUIRE_PORT_AMBIENTTEMP ((apx_port_id_t)0u)", node_h)
+        self.assertIn("#define APX_DRIVECONTROLLER_REQUIRE_PORT_ODOMETERKM ((apx_port_id_t)1u)", node_h)
+        self.assertIn("#define APX_DRIVECONTROLLER_REQUIRE_PORT_VEHICLESPEED ((apx_port_id_t)2u)", node_h)
+
+        node_c = rendered["ApxNode_DriveController.c"]
+        self.assertIn("#define APX_OUT_PORT_DATA_LEN 3u", node_c)
+        self.assertIn("#define APX_IN_PORT_DATA_LEN 7u", node_c)
+        self.assertIn("#define APX_NUM_PROVIDE_PORTS 2u", node_c)
+        self.assertIn("#define APX_NUM_REQUIRE_PORTS 3u", node_c)
+        self.assertIn("#define APX_TX_OFFSET_ISVEHICLEMOVING 0u", node_c)
+        self.assertIn("#define APX_TX_OFFSET_TORQUECMD 1u", node_c)
+        self.assertIn("#define APX_RX_OFFSET_AMBIENTTEMP 0u", node_c)
+        self.assertIn("#define APX_RX_OFFSET_ODOMETERKM 1u", node_c)
+        self.assertIn("#define APX_RX_OFFSET_VEHICLESPEED 5u", node_c)
+        self.assertIn("APX_RX_OFFSET_AMBIENTTEMP,\n  APX_RX_OFFSET_ODOMETERKM,\n  APX_RX_OFFSET_VEHICLESPEED,", node_c)
+
+    def test_empty_node_renders_without_types_or_port_arrays(self) -> None:
+        rendered = NodeGenerator().render_strings(apx.Node("EmptyNode"))
+        self.assertEqual(set(rendered.keys()), {"ApxNode_EmptyNode.h", "ApxNode_EmptyNode.c"})
+        self.assertNotIn("m_provide_init_data", rendered["ApxNode_EmptyNode.c"])
+        self.assertNotIn("m_require_init_data", rendered["ApxNode_EmptyNode.c"])
+        self.assertNotIn("m_require_port_offsets", rendered["ApxNode_EmptyNode.c"])
+
+    def test_shared_types_header_deduplicates_and_detects_conflicts(self) -> None:
+        provider = apx.Node("RefProv")
+        provider.append(apx.DataType("EngineRpm_t", "S(100,8000)"))
+        provider.append(apx.ProvidePort("EngineRpm", 'T["EngineRpm_t"]', "=800"))
+
+        consumer = apx.Node("RefCons")
+        consumer.append(apx.DataType("EngineRpm_t", "S(100,8000)"))
+        consumer.append(apx.DataType("AmbientTemp_t", "c(-40,125)"))
+        consumer.append(apx.RequirePort("EngineRpm", 'T["EngineRpm_t"]', "=800"))
+        consumer.append(apx.RequirePort("AmbientTemp", 'T["AmbientTemp_t"]', "=20"))
+
+        cfg = GeneratorConfig(types_header_name="SharedNodes_Types.h")
+        rendered = NodeGenerator(cfg).render_nodes([provider, consumer])
+        self.assertEqual(
+            set(rendered.keys()),
+            {
+                "SharedNodes_Types.h",
+                "ApxNode_RefProv.h",
+                "ApxNode_RefProv.c",
+                "ApxNode_RefCons.h",
+                "ApxNode_RefCons.c",
+            },
+        )
+        shared_h = rendered["SharedNodes_Types.h"]
+        self.assertEqual(shared_h.count("typedef uint16_t EngineRpm_t;"), 1)
+        self.assertEqual(shared_h.count("typedef int8_t AmbientTemp_t;"), 1)
+        self.assertIn('#include "SharedNodes_Types.h"', rendered["ApxNode_RefProv.h"])
+        self.assertIn('#include "SharedNodes_Types.h"', rendered["ApxNode_RefCons.h"])
+
+        conflicting = apx.Node("BadCons")
+        conflicting.append(apx.DataType("EngineRpm_t", "L(100,8000)"))
+        conflicting.append(apx.RequirePort("EngineRpm", 'T["EngineRpm_t"]', "=800"))
+        with self.assertRaisesRegex(ValueError, "Conflicting definitions for shared type 'EngineRpm_t'"):
+            NodeGenerator(cfg).render_nodes([provider, conflicting])
+
+        conflicting_limits = apx.Node("BadLimCons")
+        conflicting_limits.append(apx.DataType("EngineRpm_t", "S(0,9000)"))
+        conflicting_limits.append(apx.RequirePort("EngineRpm", 'T["EngineRpm_t"]', "=800"))
+        with self.assertRaisesRegex(ValueError, "Conflicting definitions for shared limit macros"):
+            NodeGenerator(cfg).render_nodes([provider, conflicting_limits])
+
+        with self.assertRaisesRegex(ValueError, "Duplicate node name 'RefProv'"):
+            NodeGenerator(cfg).render_nodes([provider, provider])
+
     def test_unsupported_features_and_limit_validation(self) -> None:
         gen = NodeGenerator()
-
-        with self.assertRaisesRegex(NotImplementedError, "not yet supported in py-apx"):
-            gen.render_strings(apx.Node("EmptyNode"))
-
-        two_ports = apx.Node("SimpleClient")
-        two_ports.append(apx.ProvidePort("IsVehicleMoving", "b", "=0"))
-        two_ports.append(apx.RequirePort("VehicleSpeed", "S", "=0"))
-        with self.assertRaisesRegex(NotImplementedError, "multiple ports are not yet supported in py-apx"):
-            gen.render_strings(two_ports)
 
         queued = apx.Node("QueuedNode")
         queued.append(apx.ProvidePort("EventId", "C", "=0, Q[4]"))
@@ -403,8 +488,7 @@ int main(void)
                     types_header_name="RpmShared_Types.h",
                 )
             )
-            prov_files = gen.generate(provider)
-            cons_files = gen.generate(consumer)
+            prov_files, cons_files = gen.generate_nodes([provider, consumer])
 
             stub_path = src_dir / "runtime_stub.c"
             stub_path.write_text(_STATIC_RUNTIME_STUB_C + "\n" + harness_c, encoding="utf-8")
@@ -430,6 +514,88 @@ int main(void)
 
             run_proc = subprocess.run([str(exe_path)], capture_output=True, text=True, check=False)
             self.assertEqual(run_proc.returncode, 0, f"Harness exited with step {run_proc.returncode}")
+
+    def test_multi_port_and_empty_nodes_compile_and_execute(self) -> None:
+        assert _CC_BIN is not None
+        empty = apx.Node("EmptyNode")
+        ctrl = apx.Node("DriveCtrl")
+        ctrl.append(apx.DataType("AmbientTemp_t", "c(-40,125)"))
+        ctrl.append(apx.ProvidePort("IsMoving", "b", "=0"))
+        ctrl.append(apx.ProvidePort("TorqueCmd", "s(-500,500)", "=-10"))
+        ctrl.append(apx.RequirePort("AmbientTemp", 'T["AmbientTemp_t"]', "=20"))
+        ctrl.append(apx.RequirePort("VehicleSpeed", "S", "=100"))
+
+        harness_c = """\
+#include "ApxNode_DriveCtrl.h"
+
+int main(void)
+{
+  struct apx_client_tag client = {0};
+  if (ApxNode_Attach_DriveCtrl(&client) != APX_NO_ERROR) return 1;
+  struct apx_node_instance_tag *inst = ApxNode_GetNodeInstance_DriveCtrl();
+
+  /* Check initial .out bytes: IsMoving=0 (0x00), TorqueCmd=-10 (0xF6, 0xFF) */
+  if ((inst->out_buf[0] != 0x00u) || (inst->out_buf[1] != 0xF6u) || (inst->out_buf[2] != 0xFFu)) return 2;
+
+  /* Check per-port connection counts */
+  inst->out_cnt[APX_DRIVECTRL_PROVIDE_PORT_TORQUECMD] = 2u;
+  if (ApxNode_IsConnected_DriveCtrl_IsMoving()) return 3;
+  if (!ApxNode_IsConnected_DriveCtrl_TorqueCmd()) return 4;
+  if (ApxNode_GetConnectionCount_DriveCtrl_TorqueCmd() != 2u) return 5;
+
+  /* Write both provide ports and check range rejection on TorqueCmd */
+  if (ApxNode_Write_DriveCtrl_IsMoving(true) != APX_NO_ERROR) return 6;
+  if (ApxNode_Write_DriveCtrl_TorqueCmd(501) != APX_VALUE_RANGE_ERROR) return 7;
+  if (ApxNode_Write_DriveCtrl_TorqueCmd(250) != APX_NO_ERROR) return 8;
+  if ((inst->out_buf[0] != 0x01u) || (inst->out_buf[1] != 0xFAu) || (inst->out_buf[2] != 0x00u)) return 9;
+
+  /* Read both require ports at cumulative offsets 0 (int8) and 1 (uint16 LE) */
+  AmbientTemp_t temp = 0;
+  uint16_t speed = 0u;
+  if (ApxNode_Read_DriveCtrl_AmbientTemp(&temp) != APX_NO_ERROR) return 10;
+  if (temp != 20) return 11;
+  if (ApxNode_Read_DriveCtrl_VehicleSpeed(&speed) != APX_NO_ERROR) return 12;
+  if (speed != 100u) return 13;
+
+  /* Verify ROM partition offsets array in descriptor */
+  if (inst->desc->require_port_offsets_u16 == NULL) return 14;
+  if ((inst->desc->require_port_offsets_u16[0] != 0u) ||
+      (inst->desc->require_port_offsets_u16[1] != 1u) ||
+      (inst->desc->require_port_offsets_u16[2] != 3u)) return 15;
+
+  return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inc_dir = root / "include"
+            src_dir = root / "src"
+            gen = NodeGenerator(GeneratorConfig(output_dir=root, include_dir=inc_dir, src_dir=src_dir))
+            empty_files = gen.generate(empty)
+            self._compile_object(inc_dir, empty_files.node_source, root / "empty.o")
+
+            ctrl_files = gen.generate(ctrl)
+            stub_path = src_dir / "runtime_stub.c"
+            stub_path.write_text(_STATIC_RUNTIME_STUB_C + "\n" + harness_c, encoding="utf-8")
+            exe_path = root / "multi_harness"
+            cmd = [
+                _CC_BIN,
+                "-std=c99",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-Wpedantic",
+                f"-I{inc_dir}",
+                f"-I{_C_STUBS_INCLUDE}",
+                str(ctrl_files.node_source),
+                str(stub_path),
+                "-o",
+                str(exe_path),
+            ]
+            compile_proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(compile_proc.returncode, 0, f"Multi-port build failed:\n{compile_proc.stderr}")
+            run_proc = subprocess.run([str(exe_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(run_proc.returncode, 0, f"Multi-port harness exited with step {run_proc.returncode}")
 
 
 if __name__ == "__main__":

@@ -10,9 +10,12 @@ from apx.generator.node_generator import NodeGenerator
 from apx.generator.type_generator import TypeHeaderGenerator, make_include_guard
 from apx.generator.type_model import (
     LimitMacros,
+    NodeInput,
     ResolvedScalarPort,
     ResolvedStaticNode,
+    ResolvedTypesModel,
     ScalarWireSpec,
+    build_shared_types_model,
     build_static_node_model,
     format_c_integer_literal,
 )
@@ -22,10 +25,13 @@ __all__ = [
     "GeneratorConfig",
     "LimitMacros",
     "NodeGenerator",
+    "NodeInput",
     "ResolvedScalarPort",
     "ResolvedStaticNode",
+    "ResolvedTypesModel",
     "ScalarWireSpec",
     "TypeHeaderGenerator",
+    "build_shared_types_model",
     "build_static_node_model",
     "format_c_integer_literal",
     "make_capx_style",

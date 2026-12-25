@@ -1,6 +1,7 @@
 """Signal type header generator (``<Name>_Types.h``) backed by ``autosar.model`` and ``cfile``."""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 import re
 import autosar.model.element as ar_model_elem
@@ -14,7 +15,10 @@ from apx.generator.config import (
 )
 from apx.generator.type_model import (
     LimitMacros,
+    NodeInput,
     ResolvedStaticNode,
+    ResolvedTypesModel,
+    build_shared_types_model,
     format_c_integer_literal,
 )
 
@@ -35,29 +39,67 @@ def make_include_guard(filename: str) -> str:
 
 
 class TypeHeaderGenerator:
-    """Generates ``<Name>_Types.h`` headers from a :class:`~apx.generator.type_model.ResolvedStaticNode`.
+    """Generates ``*_Types.h`` headers from a :class:`~apx.generator.type_model.ResolvedStaticNode`
+    or merged :class:`~apx.generator.type_model.ResolvedTypesModel`.
 
     Args:
-        resolved_node: Resolved static node model containing ``autosar.model`` types and limits.
+        source: Resolved static node or shared types model containing ``autosar.model`` types and limits.
         config: Optional :class:`~apx.generator.config.GeneratorConfig`.
+        filename: Optional explicit header filename override (required when ``source`` is a
+            :class:`~apx.generator.type_model.ResolvedTypesModel` and ``config.types_header_name`` is ``None``).
     """
 
     def __init__(
         self,
-        resolved_node: ResolvedStaticNode,
+        source: ResolvedStaticNode | ResolvedTypesModel,
         config: GeneratorConfig | None = None,
+        *,
+        filename: str | None = None,
     ) -> None:
-        self._node = resolved_node
         self._config = config if config is not None else GeneratorConfig(style=make_capx_style())
+        if isinstance(source, ResolvedStaticNode):
+            self._types = source.as_types_model()
+            self._filename = filename if filename is not None else self._config.resolve_types_header_name(source.name)
+        else:
+            self._types = source
+            resolved_name = filename if filename is not None else self._config.types_header_name
+            if resolved_name is None:
+                raise ValueError("filename or config.types_header_name is required for a shared ResolvedTypesModel")
+            self._filename = resolved_name
         self._writer = cfile.Writer(self._config.style)
+
+    @classmethod
+    def from_nodes(
+        cls,
+        nodes: Sequence[ResolvedStaticNode | NodeInput],
+        filename: str,
+        config: GeneratorConfig | None = None,
+    ) -> TypeHeaderGenerator:
+        """Create a :class:`TypeHeaderGenerator` for a shared types header spanning multiple nodes.
+
+        Args:
+            nodes: Sequence of resolved or raw APX nodes.
+            filename: Output header filename (for example ``"RefNodes_Types.h"``).
+            config: Optional :class:`~apx.generator.config.GeneratorConfig`.
+
+        Returns:
+            Configured :class:`TypeHeaderGenerator` backed by a deduplicated
+            :class:`~apx.generator.type_model.ResolvedTypesModel`.
+        """
+        cfg = config if config is not None else GeneratorConfig(style=make_capx_style())
+        merged = build_shared_types_model(
+            nodes,
+            create_port_types=cfg.create_port_types,
+        )
+        return cls(merged, config=cfg, filename=filename)
 
     @property
     def filename(self) -> str:
         """Return the configured ``*_Types.h`` header filename."""
-        return self._config.resolve_types_header_name(self._node.name)
+        return self._filename
 
     def build_sequence(self) -> cfile.core.Sequence:
-        """Construct the complete ``cfile`` AST sequence for ``<Name>_Types.h``.
+        """Construct the complete ``cfile`` AST sequence for ``*_Types.h``.
 
         Returns:
             A :class:`cfile.core.Sequence` ready to render to string or disk.
@@ -65,19 +107,19 @@ class TypeHeaderGenerator:
         guard = make_include_guard(self.filename)
         includes = _C.sequence()
         includes.extend(make_section_banner("INCLUDES"))
-        if self._node.uses_stdbool:
+        if self._types.uses_stdbool:
             includes.append(_C.include_directive("stdbool.h", sys=True))
-        if self._node.uses_stdint:
+        if self._types.uses_stdint:
             includes.append(_C.include_directive("stdint.h", sys=True))
 
         body = _C.sequence()
         body.extend(make_section_banner("PUBLIC CONSTANTS AND DATA TYPES"))
 
-        ordered_types = self._node.impl_model.get_ordered_implementation_types()
+        ordered_types = self._types.impl_model.get_ordered_implementation_types()
         declared_names = {dt.symbol_name for dt in ordered_types}
         limits_by_type: dict[str, list[LimitMacros]] = {}
         standalone_limits: list[LimitMacros] = []
-        for lim in self._node.limit_macros:
+        for lim in self._types.limit_macros:
             if lim.cast_type in declared_names:
                 limits_by_type.setdefault(lim.cast_type, []).append(lim)
             else:
@@ -106,7 +148,7 @@ class TypeHeaderGenerator:
         doc = _C.sequence([
             make_file_header(
                 self.filename,
-                f"Signal type definitions for static node {self._node.name}",
+                f"Signal type definitions for {self._types.title}",
             ),
         ])
         doc.extend(_C.header_guard(guard, body, extern_c=True, includes=includes))
