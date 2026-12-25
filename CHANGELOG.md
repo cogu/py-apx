@@ -5,6 +5,12 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 
 ## [Unreleased]
 
+## [v0.5.2] - 2026-12-25
+
+Expands the static C node generator (`apx.generator`) to multi-port scalar nodes, shared `*_Types.h` headers,
+`ValueTable` (`VT(...)`) constants, application callback headers (`ApxNode_<Name>_Cbk.h`), ROM partition dispatch,
+and `.cout`/`.cin` connection-count callbacks, achieving golden parity with `SimpleClient` in `c-apx`.
+
 ### Added
 
 * **Multi-Port Scalar Nodes & Shared Types Headers (`apx.generator`)**:
@@ -26,10 +32,13 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
     (`static apx_static_require_port_dispatch_func_t *const m_require_port_dispatch[APX_NUM_REQUIRE_PORTS]`)
     supporting mixed callback and `NULL` polled require ports, `<Name>_OnReadError_Cbk`, and per-port (`if` /
     `switch`) or node-wide `.cout`/`.cin` connection-count callbacks wired into `ApxNode_Attach_<Name>`.
-* **Examples & Snapshots**:
+* **Examples & Configuration**:
+  * Added `GeneratorConfig.include_version` (and `make_file_header(..., include_version=...)`, defaulting to
+    `True`) so users can omit the `py-apx` version from generated Doxygen `\details` headers to keep checked-in
+    generated sources stable across `py-apx` releases.
   * Added `examples/generator/example_node4.py` (`SimpleClient` golden parity) and
     `examples/generator/example_node5.py` (`DriveController` multi-port `ValueTable` and mixed callbacks) with
-    checked-in snapshots under `examples/generator/expected/`.
+    version-independent checked-in snapshots under `examples/generator/expected/`.
 
 ## [v0.5.1] - 2026-12-23
 
