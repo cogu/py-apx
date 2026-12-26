@@ -38,6 +38,72 @@ def length_macro(port: ResolvedPort) -> str:
     return f"APX_{prefix}_LEN_{port.name.upper()}"
 
 
+def wire_size_macro(c_type_name: str) -> str:
+    """Return the ``APX_WIRE_SIZE_<TYPE>`` macro name for a record type."""
+    return f"APX_WIRE_SIZE_{c_type_name.upper()}"
+
+
+def _collect_record_types_from_value(
+    vt: ResolvedValueType,
+    out: list[RecordTypeInfo],
+    seen: set[str],
+) -> None:
+    if isinstance(vt, RecordTypeInfo):
+        if vt.c_type_name in seen:
+            return
+        for field in vt.fields:
+            _collect_record_types_from_value(field.field_type, out, seen)
+        seen.add(vt.c_type_name)
+        out.append(vt)
+    elif isinstance(vt, (FixedArrayTypeInfo, DynamicArrayTypeInfo)) and isinstance(vt.elem_type, RecordTypeInfo):
+        _collect_record_types_from_value(vt.elem_type, out, seen)
+
+
+def collect_record_helpers(
+    resolved: ResolvedStaticNode,
+) -> tuple[list[RecordTypeInfo], list[RecordTypeInfo]]:
+    """Collect deduplicated record types needing ``pack_*`` and ``unpack_*`` helpers (children before parents)."""
+    pack_recs: list[RecordTypeInfo] = []
+    pack_seen: set[str] = set()
+    for port in resolved.provide_ports:
+        _collect_record_types_from_value(port.value_type, pack_recs, pack_seen)
+
+    unpack_recs: list[RecordTypeInfo] = []
+    unpack_seen: set[str] = set()
+    for port in resolved.require_ports:
+        _collect_record_types_from_value(port.value_type, unpack_recs, unpack_seen)
+
+    return pack_recs, unpack_recs
+
+
+def make_pack_record_function(rec: RecordTypeInfo) -> cfile.core.Function:
+    """Create the ``cfile`` Function signature for ``static apx_error_t pack_<RecordType>(...)``."""
+    return _C.function(
+        f"pack_{rec.c_type_name}",
+        "apx_error_t",
+        static=True,
+        params=[
+            _C.variable("buf", "uint8_t", pointer=True),
+            _C.variable("size", "apx_size_t"),
+            _C.variable("val", _C.type(rec.c_type_name, const=True), pointer=True),
+        ],
+    )
+
+
+def make_unpack_record_function(rec: RecordTypeInfo) -> cfile.core.Function:
+    """Create the ``cfile`` Function signature for ``static apx_error_t unpack_<RecordType>(...)``."""
+    return _C.function(
+        f"unpack_{rec.c_type_name}",
+        "apx_error_t",
+        static=True,
+        params=[
+            _C.variable("buf", _C.type("uint8_t", const=True), pointer=True),
+            _C.variable("size", "apx_size_t"),
+            _C.variable("val", rec.c_type_name, pointer=True),
+        ],
+    )
+
+
 def build_range_condition(var_name: str, limits: LimitMacros) -> str:
     """Build a warning-free C boolean expression testing if ``var_name`` is out of bounds."""
     checks: list[str] = []
@@ -263,6 +329,7 @@ def _emit_buffer_alloc_and_write(
     *,
     zero_fill: bool,
     stack_buffer_limit: int,
+    pack_can_fail: bool = False,
 ) -> None:
     len_macro = length_macro(port)
     off_macro = offset_macro(port)
@@ -271,22 +338,48 @@ def _emit_buffer_alloc_and_write(
         alloc_fn = f"(uint8_t *)calloc(1u, {len_macro})" if zero_fill else f"(uint8_t *)malloc({len_macro})"
         body.append(_C.declaration_statement(buf_var, alloc_fn))
         body.append(_C.if_statement("buf == NULL", _C.sequence([_C.return_statement("APX_MEM_ERROR")])))
-        body.extend(_C.sequence(pack_stmts))
-        rc_var = _C.variable("rc", "apx_error_t", const=True)
-        body.append(
-            _C.declaration_statement(
-                rc_var,
-                _C.fn_call("apx_static_node_write_provide_data", ["m_node", off_macro, "buf", len_macro]),
+        if pack_can_fail:
+            body.append(_C.declaration_statement(_C.variable("rc", "apx_error_t"), "APX_NO_ERROR"))
+            body.extend(_C.sequence(pack_stmts))
+            body.append(
+                _C.if_statement(
+                    "rc == APX_NO_ERROR",
+                    _C.sequence([
+                        _C.statement(
+                            _C.assignment(
+                                "rc",
+                                _C.fn_call(
+                                    "apx_static_node_write_provide_data", ["m_node", off_macro, "buf", len_macro]
+                                ),
+                            )
+                        )
+                    ]),
+                )
             )
-        )
-        body.append(_C.statement(_C.fn_call("free", ["buf"])))
-        body.append(_C.return_statement("rc"))
+            body.append(_C.statement(_C.fn_call("free", ["buf"])))
+            body.append(_C.return_statement("rc"))
+        else:
+            body.extend(_C.sequence(pack_stmts))
+            rc_var = _C.variable("rc", "apx_error_t", const=True)
+            body.append(
+                _C.declaration_statement(
+                    rc_var,
+                    _C.fn_call("apx_static_node_write_provide_data", ["m_node", off_macro, "buf", len_macro]),
+                )
+            )
+            body.append(_C.statement(_C.fn_call("free", ["buf"])))
+            body.append(_C.return_statement("rc"))
     else:
         buf_var = _C.variable("buf", "uint8_t", array=len_macro)
         body.append(_C.declaration_statement(buf_var))
         if zero_fill:
             body.append(_C.statement(_C.fn_call("memset", ["&buf[0]", "0", "sizeof(buf)"])))
-        body.extend(_C.sequence(pack_stmts))
+        if pack_can_fail:
+            body.append(_C.declaration_statement(_C.variable("rc", "apx_error_t"), "APX_NO_ERROR"))
+            body.extend(_C.sequence(pack_stmts))
+            body.append(_C.if_statement("rc != APX_NO_ERROR", _C.sequence([_C.return_statement("rc")])))
+        else:
+            body.extend(_C.sequence(pack_stmts))
         body.append(
             _C.return_statement(
                 _C.fn_call("apx_static_node_write_provide_data", ["m_node", off_macro, "&buf[0]", "sizeof(buf)"])
@@ -314,7 +407,34 @@ def build_write_definition(
         if vt.pointer_style:
             return _build_write_dynamic_bytes_pointer(fn, port, vt, stack_buffer_limit=stack_buffer_limit)
         return _build_write_dynamic_array_struct(fn, port, vt, stack_buffer_limit=stack_buffer_limit)
-    raise NotImplementedError(f"Port '{port.name}': record write code generation is not yet supported in py-apx")
+    return _build_write_record(fn, port, vt, stack_buffer_limit=stack_buffer_limit)
+
+
+def _build_write_record(
+    fn: cfile.core.Function,
+    port: ResolvedPort,
+    vt: RecordTypeInfo,
+    *,
+    stack_buffer_limit: int,
+) -> cfile.core.Declaration:
+    body = _C.sequence([
+        _C.if_statement("val == NULL", _C.sequence([_C.return_statement("APX_INVALID_ARGUMENT_ERROR")])),
+        _C.if_statement("m_node == NULL", _C.sequence([_C.return_statement("APX_NULL_PTR_ERROR")])),
+    ])
+    size_expr = length_macro(port) if _use_heap_scratch(port, stack_buffer_limit) else "sizeof(buf)"
+    buf_ptr = "buf" if _use_heap_scratch(port, stack_buffer_limit) else "&buf[0]"
+    pack_stmts: list[cfile.core.Element] = [
+        _C.statement(_C.assignment("rc", _C.fn_call(f"pack_{vt.c_type_name}", [buf_ptr, size_expr, "val"])))
+    ]
+    _emit_buffer_alloc_and_write(
+        body,
+        port,
+        pack_stmts,
+        zero_fill=False,
+        stack_buffer_limit=stack_buffer_limit,
+        pack_can_fail=True,
+    )
+    return _C.declaration(fn, body)
 
 
 def _build_write_scalar(
@@ -407,10 +527,29 @@ def _build_write_fixed_array(
         )
         return _C.declaration(fn, body)
 
-    if not isinstance(vt.elem_type, ScalarTypeInfo):
-        raise NotImplementedError(
-            f"Port '{port.name}': record array write code generation is not yet supported in py-apx"
+    if isinstance(vt.elem_type, RecordTypeInfo):
+        rec = vt.elem_type
+        ws = wire_size_macro(rec.c_type_name)
+        loop_body = _C.sequence([
+            _C.statement(
+                _C.assignment(
+                    "rc",
+                    _C.fn_call(f"pack_{rec.c_type_name}", [f"&buf[i * {ws}]", ws, "&val[i]"]),
+                )
+            ),
+            _C.if_statement("rc != APX_NO_ERROR", _C.sequence([_C.break_statement()])),
+        ])
+        pack_stmts: list[cfile.core.Element] = [_C.for_loop("size_t i = 0u", f"i < {vt.len_macro}", "++i", loop_body)]
+        _emit_buffer_alloc_and_write(
+            body,
+            port,
+            pack_stmts,
+            zero_fill=False,
+            stack_buffer_limit=stack_buffer_limit,
+            pack_can_fail=True,
         )
+        return _C.declaration(fn, body)
+
     elem = vt.elem_type
     if elem.limits is not None and elem.limits.needs_runtime_check:
         body.append(
@@ -428,7 +567,7 @@ def _build_write_fixed_array(
         )
     stride = elem.wire_spec.wire_size
     off_expr = "i" if stride == 1 else f"i * {stride}u"
-    pack_stmts: list[cfile.core.Element] = [
+    pack_stmts = [
         _C.for_loop(
             "size_t i = 0u",
             f"i < {vt.len_macro}",
@@ -498,10 +637,36 @@ def _build_write_dynamic_array_struct(
         _emit_buffer_alloc_and_write(body, port, pack_stmts, zero_fill=True, stack_buffer_limit=stack_buffer_limit)
         return _C.declaration(fn, body)
 
-    if not isinstance(vt.elem_type, ScalarTypeInfo):
-        raise NotImplementedError(
-            f"Port '{port.name}': dynamic record array write code generation is not yet supported in py-apx"
+    if isinstance(vt.elem_type, RecordTypeInfo):
+        rec = vt.elem_type
+        ws = wire_size_macro(rec.c_type_name)
+        idx_type = vt.length_prefix.c_type
+        loop_body = _C.sequence([
+            _C.statement(
+                _C.assignment(
+                    "rc",
+                    _C.fn_call(
+                        f"pack_{rec.c_type_name}",
+                        [f"&buf[{prefix_bytes}u + ((size_t)i * {ws})]", ws, f"&val->{field_name}[i]"],
+                    ),
+                )
+            ),
+            _C.if_statement("rc != APX_NO_ERROR", _C.sequence([_C.break_statement()])),
+        ])
+        pack_stmts = [
+            pack_length_prefix_stmt("buf", "0", "val->length", vt.length_prefix),
+            _C.for_loop(f"{idx_type} i = 0u", "i < val->length", "++i", loop_body),
+        ]
+        _emit_buffer_alloc_and_write(
+            body,
+            port,
+            pack_stmts,
+            zero_fill=True,
+            stack_buffer_limit=stack_buffer_limit,
+            pack_can_fail=True,
         )
+        return _C.declaration(fn, body)
+
     elem = vt.elem_type
     idx_type = vt.length_prefix.c_type
     if elem.limits is not None and elem.limits.needs_runtime_check:
@@ -708,10 +873,13 @@ def build_unpack_helper_definition(port: ResolvedPort) -> cfile.core.Declaration
     if isinstance(vt, StringTypeInfo):
         return _build_unpack_string(fn, body, vt)
     if isinstance(vt, FixedArrayTypeInfo):
-        return _build_unpack_fixed_array(fn, body, port, vt)
+        return _build_unpack_fixed_array(fn, body, vt)
     if isinstance(vt, DynamicArrayTypeInfo):
-        return _build_unpack_dynamic_array_struct(fn, body, port, vt)
-    raise NotImplementedError(f"Port '{port.name}': record unpack code generation is not yet supported in py-apx")
+        return _build_unpack_dynamic_array_struct(fn, body, vt)
+    return _C.declaration(
+        fn,
+        _C.sequence([_C.return_statement(_C.fn_call(f"unpack_{vt.c_type_name}", ["buf", "size", "val"]))]),
+    )
 
 
 def _build_unpack_string(
@@ -761,7 +929,6 @@ def _build_unpack_string(
 def _build_unpack_fixed_array(
     fn: cfile.core.Function,
     body: cfile.core.Sequence,
-    port: ResolvedPort,
     vt: FixedArrayTypeInfo,
 ) -> cfile.core.Declaration:
     if vt.is_byte_array:
@@ -769,10 +936,22 @@ def _build_unpack_fixed_array(
         body.append(_C.return_statement("APX_NO_ERROR"))
         return _C.declaration(fn, body)
 
-    if not isinstance(vt.elem_type, ScalarTypeInfo):
-        raise NotImplementedError(
-            f"Port '{port.name}': record array unpack code generation is not yet supported in py-apx"
-        )
+    if isinstance(vt.elem_type, RecordTypeInfo):
+        rec = vt.elem_type
+        ws = wire_size_macro(rec.c_type_name)
+        body.append(_C.declaration_statement(_C.variable("tmp", rec.c_type_name, array=vt.len_macro)))
+        loop_body = _C.sequence([
+            _C.declaration_statement(
+                _C.variable("rc", "apx_error_t", const=True),
+                _C.fn_call(f"unpack_{rec.c_type_name}", [f"&buf[i * {ws}]", ws, "&tmp[i]"]),
+            ),
+            _C.if_statement("rc != APX_NO_ERROR", _C.sequence([_C.return_statement("rc")])),
+        ])
+        body.append(_C.for_loop("size_t i = 0u", f"i < {vt.len_macro}", "++i", loop_body))
+        body.append(_C.statement(_C.fn_call("memcpy", ["val", "&tmp[0]", "sizeof(tmp)"])))
+        body.append(_C.return_statement("APX_NO_ERROR"))
+        return _C.declaration(fn, body)
+
     elem = vt.elem_type
     body.append(_C.declaration_statement(_C.variable("tmp", elem.c_type_name, array=vt.len_macro)))
     stride = elem.wire_spec.wire_size
@@ -796,7 +975,6 @@ def _build_unpack_fixed_array(
 def _build_unpack_dynamic_array_struct(
     fn: cfile.core.Function,
     body: cfile.core.Sequence,
-    port: ResolvedPort,
     vt: DynamicArrayTypeInfo,
 ) -> cfile.core.Declaration:
     prefix = vt.length_prefix
@@ -824,10 +1002,29 @@ def _build_unpack_dynamic_array_struct(
         ]))
         return _C.declaration(fn, body)
 
-    if not isinstance(vt.elem_type, ScalarTypeInfo):
-        raise NotImplementedError(
-            f"Port '{port.name}': dynamic record array unpack code generation is not yet supported in py-apx"
-        )
+    if isinstance(vt.elem_type, RecordTypeInfo):
+        rec = vt.elem_type
+        ws = wire_size_macro(rec.c_type_name)
+        body.extend(_C.sequence([
+            _C.declaration_statement(_C.variable("tmp", vt.c_type_name)),
+            _C.statement(_C.fn_call("memset", ["&tmp", "0", "sizeof(tmp)"])),
+            _C.statement(_C.assignment("tmp.length", "len")),
+        ]))
+        loop_body = _C.sequence([
+            _C.declaration_statement(
+                _C.variable("rc", "apx_error_t", const=True),
+                _C.fn_call(
+                    f"unpack_{rec.c_type_name}",
+                    [f"&buf[{prefix.byte_size}u + ((size_t)i * {ws})]", ws, f"&tmp.{field_name}[i]"],
+                ),
+            ),
+            _C.if_statement("rc != APX_NO_ERROR", _C.sequence([_C.return_statement("rc")])),
+        ])
+        body.append(_C.for_loop(f"{prefix.c_type} i = 0u", "i < len", "++i", loop_body))
+        body.append(_C.statement(_C.assignment("*val", "tmp")))
+        body.append(_C.return_statement("APX_NO_ERROR"))
+        return _C.declaration(fn, body)
+
     elem = vt.elem_type
     stride = elem.wire_spec.wire_size
     off_expr = (
@@ -934,3 +1131,388 @@ def build_dispatch_wrapper_definition(
         if_stmt,
     ])
     return _C.declaration(fn, body)
+
+
+def _record_needs_zero_fill(rec: RecordTypeInfo) -> bool:
+    if rec.has_dynamic_field:
+        return True
+    return any(isinstance(field.field_type, StringTypeInfo) for field in rec.fields)
+
+
+def build_pack_record_definition(rec: RecordTypeInfo) -> cfile.core.Declaration:
+    """Build ``static apx_error_t pack_<RecordType>(uint8_t *buf, apx_size_t size, <Type> const *val)``."""
+    fn = make_pack_record_function(rec)
+    ws = wire_size_macro(rec.c_type_name)
+    body = _C.sequence([
+        _C.if_statement(
+            f"(buf == NULL) || (val == NULL) || (size < {ws})",
+            _C.sequence([_C.return_statement("APX_INVALID_ARGUMENT_ERROR")]),
+        ),
+    ])
+    if _record_needs_zero_fill(rec):
+        body.append(_C.statement(_C.fn_call("memset", ["buf", "0", ws])))
+
+    for idx, field in enumerate(rec.fields):
+        ft = field.field_type
+        off = field.wire_offset
+        val_expr = f"val->{field.name}"
+        if isinstance(ft, ScalarTypeInfo):
+            if ft.limits is not None and ft.limits.needs_runtime_check:
+                body.append(
+                    _C.if_statement(
+                        build_range_condition(val_expr, ft.limits),
+                        _C.sequence([_C.return_statement("APX_VALUE_RANGE_ERROR")]),
+                    )
+                )
+            body.append(pack_scalar_at_offset_stmt("buf", f"{off}u", val_expr, ft))
+        elif isinstance(ft, StringTypeInfo):
+            len_var = f"len_{idx}"
+            body.extend(_C.sequence([
+                _C.declaration_statement(
+                    _C.variable(len_var, "size_t", const=True),
+                    _C.fn_call("bstr_strlen", [f"&{val_expr}[0]", f"{ft.len_macro} + 1u"]),
+                ),
+                _C.if_statement(
+                    f"{len_var} > {ft.len_macro}",
+                    _C.sequence([_C.return_statement("APX_VALUE_LENGTH_ERROR")]),
+                ),
+            ]))
+            if ft.is_utf8:
+                body.append(
+                    _C.if_statement(
+                        f"!adt_utf8_is_valid((uint8_t const *)&{val_expr}[0], {len_var})",
+                        _C.sequence([_C.return_statement("APX_VALUE_CONVERSION_ERROR")]),
+                    )
+                )
+            payload_off = off
+            if ft.is_dynamic and ft.length_prefix is not None:
+                body.append(pack_length_prefix_stmt("buf", f"{off}u", len_var, ft.length_prefix))
+                payload_off = off + ft.length_prefix.byte_size
+            body.append(
+                _C.if_statement(
+                    f"{len_var} > 0u",
+                    _C.sequence([
+                        _C.statement(_C.fn_call("memcpy", [f"&buf[{payload_off}u]", f"&{val_expr}[0]", len_var]))
+                    ]),
+                )
+            )
+        elif isinstance(ft, FixedArrayTypeInfo):
+            _append_pack_record_fixed_array(body, val_expr, off, ft, idx)
+        elif isinstance(ft, DynamicArrayTypeInfo):
+            _append_pack_record_dynamic_array(body, val_expr, off, ft, idx)
+        else:
+            child_ws = wire_size_macro(ft.c_type_name)
+            rc_name = f"rc_{idx}"
+            body.extend(_C.sequence([
+                _C.declaration_statement(
+                    _C.variable(rc_name, "apx_error_t", const=True),
+                    _C.fn_call(f"pack_{ft.c_type_name}", [f"&buf[{off}u]", child_ws, f"&{val_expr}"]),
+                ),
+                _C.if_statement(f"{rc_name} != APX_NO_ERROR", _C.sequence([_C.return_statement(rc_name)])),
+            ]))
+
+    body.append(_C.return_statement("APX_NO_ERROR"))
+    return _C.declaration(fn, body)
+
+
+def _append_pack_record_fixed_array(
+    body: cfile.core.Sequence,
+    val_expr: str,
+    off: int,
+    ft: FixedArrayTypeInfo,
+    idx: int,
+) -> None:
+    if ft.is_byte_array:
+        body.append(_C.statement(_C.fn_call("memcpy", [f"&buf[{off}u]", f"&{val_expr}[0]", ft.len_macro])))
+        return
+    iv = f"i_{idx}"
+    if isinstance(ft.elem_type, RecordTypeInfo):
+        child = ft.elem_type
+        cws = wire_size_macro(child.c_type_name)
+        rc_name = f"rc_{idx}"
+        loop_body = _C.sequence([
+            _C.declaration_statement(
+                _C.variable(rc_name, "apx_error_t", const=True),
+                _C.fn_call(f"pack_{child.c_type_name}", [f"&buf[{off}u + ({iv} * {cws})]", cws, f"&{val_expr}[{iv}]"]),
+            ),
+            _C.if_statement(f"{rc_name} != APX_NO_ERROR", _C.sequence([_C.return_statement(rc_name)])),
+        ])
+        body.append(_C.for_loop(f"size_t {iv} = 0u", f"{iv} < {ft.len_macro}", f"++{iv}", loop_body))
+        return
+    elem = ft.elem_type
+    stride = elem.wire_spec.wire_size
+    off_expr = f"{off}u + {iv}" if stride == 1 else f"{off}u + ({iv} * {stride}u)"
+    loop_body = _C.sequence()
+    if elem.limits is not None and elem.limits.needs_runtime_check:
+        loop_body.append(
+            _C.if_statement(
+                build_range_condition(f"{val_expr}[{iv}]", elem.limits),
+                _C.sequence([_C.return_statement("APX_VALUE_RANGE_ERROR")]),
+            )
+        )
+    loop_body.append(pack_scalar_at_offset_stmt("buf", off_expr, f"{val_expr}[{iv}]", elem))
+    body.append(_C.for_loop(f"size_t {iv} = 0u", f"{iv} < {ft.len_macro}", f"++{iv}", loop_body))
+
+
+def _append_pack_record_dynamic_array(
+    body: cfile.core.Sequence,
+    val_expr: str,
+    off: int,
+    ft: DynamicArrayTypeInfo,
+    idx: int,
+) -> None:
+    prefix = ft.length_prefix
+    payload_off = off + prefix.byte_size
+    df = ft.data_field_name
+    body.append(
+        _C.if_statement(
+            f"{val_expr}.length > {ft.len_macro}",
+            _C.sequence([_C.return_statement("APX_VALUE_LENGTH_ERROR")]),
+        )
+    )
+    body.append(pack_length_prefix_stmt("buf", f"{off}u", f"{val_expr}.length", prefix))
+    if ft.is_byte_array:
+        body.append(
+            _C.if_statement(
+                f"{val_expr}.length > 0u",
+                _C.sequence([
+                    _C.statement(
+                        _C.fn_call("memcpy", [f"&buf[{payload_off}u]", f"&{val_expr}.{df}[0]", f"{val_expr}.length"])
+                    )
+                ]),
+            )
+        )
+        return
+    iv = f"i_{idx}"
+    if isinstance(ft.elem_type, RecordTypeInfo):
+        child = ft.elem_type
+        cws = wire_size_macro(child.c_type_name)
+        rc_name = f"rc_{idx}"
+        loop_body = _C.sequence([
+            _C.declaration_statement(
+                _C.variable(rc_name, "apx_error_t", const=True),
+                _C.fn_call(
+                    f"pack_{child.c_type_name}",
+                    [f"&buf[{payload_off}u + ((size_t){iv} * {cws})]", cws, f"&{val_expr}.{df}[{iv}]"],
+                ),
+            ),
+            _C.if_statement(f"{rc_name} != APX_NO_ERROR", _C.sequence([_C.return_statement(rc_name)])),
+        ])
+        body.append(_C.for_loop(f"{prefix.c_type} {iv} = 0u", f"{iv} < {val_expr}.length", f"++{iv}", loop_body))
+        return
+    elem = ft.elem_type
+    stride = elem.wire_spec.wire_size
+    off_expr = (
+        f"{payload_off}u + (size_t){iv}"
+        if stride == 1
+        else f"{payload_off}u + ((size_t){iv} * {stride}u)"
+    )
+    loop_body = _C.sequence()
+    if elem.limits is not None and elem.limits.needs_runtime_check:
+        loop_body.append(
+            _C.if_statement(
+                build_range_condition(f"{val_expr}.{df}[{iv}]", elem.limits),
+                _C.sequence([_C.return_statement("APX_VALUE_RANGE_ERROR")]),
+            )
+        )
+    loop_body.append(pack_scalar_at_offset_stmt("buf", off_expr, f"{val_expr}.{df}[{iv}]", elem))
+    body.append(_C.for_loop(f"{prefix.c_type} {iv} = 0u", f"{iv} < {val_expr}.length", f"++{iv}", loop_body))
+
+
+def build_unpack_record_definition(rec: RecordTypeInfo) -> cfile.core.Declaration:
+    """Build ``static apx_error_t unpack_<RecordType>(uint8_t const *buf, apx_size_t size, <Type> *val)``."""
+    fn = make_unpack_record_function(rec)
+    ws = wire_size_macro(rec.c_type_name)
+    body = _C.sequence([
+        _C.if_statement(
+            f"(buf == NULL) || (val == NULL) || (size < {ws})",
+            _C.sequence([_C.return_statement("APX_INVALID_ARGUMENT_ERROR")]),
+        ),
+        _C.declaration_statement(_C.variable("tmp", rec.c_type_name)),
+        _C.statement(_C.fn_call("memset", ["&tmp", "0", "sizeof(tmp)"])),
+    ])
+
+    for idx, field in enumerate(rec.fields):
+        ft = field.field_type
+        off = field.wire_offset
+        dst_expr = f"tmp.{field.name}"
+        if isinstance(ft, ScalarTypeInfo):
+            body.append(_C.statement(_C.assignment(dst_expr, unpack_scalar_at_offset_expr("buf", f"{off}u", ft))))
+            if ft.limits is not None and ft.limits.needs_runtime_check:
+                body.append(
+                    _C.if_statement(
+                        build_range_condition(dst_expr, ft.limits),
+                        _C.sequence([_C.return_statement("APX_VALUE_RANGE_ERROR")]),
+                    )
+                )
+        elif isinstance(ft, StringTypeInfo):
+            len_var = f"len_{idx}"
+            if ft.is_dynamic and ft.length_prefix is not None:
+                prefix = ft.length_prefix
+                body.append(
+                    _C.declaration_statement(
+                        _C.variable(len_var, prefix.c_type, const=True),
+                        unpack_length_prefix_expr("buf", f"{off}u", prefix),
+                    )
+                )
+                body.append(
+                    _C.if_statement(
+                        f"{len_var} > {ft.len_macro}",
+                        _C.sequence([_C.return_statement("APX_VALUE_LENGTH_ERROR")]),
+                    )
+                )
+                payload_off = off + prefix.byte_size
+            else:
+                body.append(
+                    _C.declaration_statement(
+                        _C.variable(len_var, "size_t", const=True),
+                        _C.fn_call("bstr_strlen", [f"(char const *)&buf[{off}u]", ft.len_macro]),
+                    )
+                )
+                payload_off = off
+            if ft.is_utf8:
+                body.append(
+                    _C.if_statement(
+                        f"!adt_utf8_is_valid(&buf[{payload_off}u], {len_var})",
+                        _C.sequence([_C.return_statement("APX_VALUE_CONVERSION_ERROR")]),
+                    )
+                )
+            body.append(
+                _C.if_statement(
+                    f"{len_var} > 0u",
+                    _C.sequence([
+                        _C.statement(_C.fn_call("memcpy", [f"&{dst_expr}[0]", f"&buf[{payload_off}u]", len_var]))
+                    ]),
+                )
+            )
+            body.append(_C.statement(_C.assignment(f"{dst_expr}[{len_var}]", "'\\0'")))
+        elif isinstance(ft, FixedArrayTypeInfo):
+            _append_unpack_record_fixed_array(body, dst_expr, off, ft, idx)
+        elif isinstance(ft, DynamicArrayTypeInfo):
+            _append_unpack_record_dynamic_array(body, dst_expr, off, ft, idx)
+        else:
+            child_ws = wire_size_macro(ft.c_type_name)
+            rc_name = f"rc_{idx}"
+            body.extend(_C.sequence([
+                _C.declaration_statement(
+                    _C.variable(rc_name, "apx_error_t", const=True),
+                    _C.fn_call(f"unpack_{ft.c_type_name}", [f"&buf[{off}u]", child_ws, f"&{dst_expr}"]),
+                ),
+                _C.if_statement(f"{rc_name} != APX_NO_ERROR", _C.sequence([_C.return_statement(rc_name)])),
+            ]))
+
+    body.append(_C.statement(_C.assignment("*val", "tmp")))
+    body.append(_C.return_statement("APX_NO_ERROR"))
+    return _C.declaration(fn, body)
+
+
+def _append_unpack_record_fixed_array(
+    body: cfile.core.Sequence,
+    dst_expr: str,
+    off: int,
+    ft: FixedArrayTypeInfo,
+    idx: int,
+) -> None:
+    if ft.is_byte_array:
+        body.append(_C.statement(_C.fn_call("memcpy", [f"&{dst_expr}[0]", f"&buf[{off}u]", ft.len_macro])))
+        return
+    iv = f"i_{idx}"
+    if isinstance(ft.elem_type, RecordTypeInfo):
+        child = ft.elem_type
+        cws = wire_size_macro(child.c_type_name)
+        rc_name = f"rc_{idx}"
+        loop_body = _C.sequence([
+            _C.declaration_statement(
+                _C.variable(rc_name, "apx_error_t", const=True),
+                _C.fn_call(
+                    f"unpack_{child.c_type_name}",
+                    [f"&buf[{off}u + ({iv} * {cws})]", cws, f"&{dst_expr}[{iv}]"],
+                ),
+            ),
+            _C.if_statement(f"{rc_name} != APX_NO_ERROR", _C.sequence([_C.return_statement(rc_name)])),
+        ])
+        body.append(_C.for_loop(f"size_t {iv} = 0u", f"{iv} < {ft.len_macro}", f"++{iv}", loop_body))
+        return
+    elem = ft.elem_type
+    stride = elem.wire_spec.wire_size
+    off_expr = f"{off}u + {iv}" if stride == 1 else f"{off}u + ({iv} * {stride}u)"
+    loop_body = _C.sequence([
+        _C.statement(_C.assignment(f"{dst_expr}[{iv}]", unpack_scalar_at_offset_expr("buf", off_expr, elem))),
+    ])
+    if elem.limits is not None and elem.limits.needs_runtime_check:
+        loop_body.append(
+            _C.if_statement(
+                build_range_condition(f"{dst_expr}[{iv}]", elem.limits),
+                _C.sequence([_C.return_statement("APX_VALUE_RANGE_ERROR")]),
+            )
+        )
+    body.append(_C.for_loop(f"size_t {iv} = 0u", f"{iv} < {ft.len_macro}", f"++{iv}", loop_body))
+
+
+def _append_unpack_record_dynamic_array(
+    body: cfile.core.Sequence,
+    dst_expr: str,
+    off: int,
+    ft: DynamicArrayTypeInfo,
+    idx: int,
+) -> None:
+    prefix = ft.length_prefix
+    payload_off = off + prefix.byte_size
+    df = ft.data_field_name
+    len_var = f"len_{idx}"
+    body.extend(_C.sequence([
+        _C.declaration_statement(
+            _C.variable(len_var, prefix.c_type, const=True),
+            unpack_length_prefix_expr("buf", f"{off}u", prefix),
+        ),
+        _C.if_statement(
+            f"{len_var} > {ft.len_macro}",
+            _C.sequence([_C.return_statement("APX_VALUE_LENGTH_ERROR")]),
+        ),
+        _C.statement(_C.assignment(f"{dst_expr}.length", len_var)),
+    ]))
+    if ft.is_byte_array:
+        body.append(
+            _C.if_statement(
+                f"{len_var} > 0u",
+                _C.sequence([
+                    _C.statement(_C.fn_call("memcpy", [f"&{dst_expr}.{df}[0]", f"&buf[{payload_off}u]", len_var]))
+                ]),
+            )
+        )
+        return
+    iv = f"i_{idx}"
+    if isinstance(ft.elem_type, RecordTypeInfo):
+        child = ft.elem_type
+        cws = wire_size_macro(child.c_type_name)
+        rc_name = f"rc_{idx}"
+        loop_body = _C.sequence([
+            _C.declaration_statement(
+                _C.variable(rc_name, "apx_error_t", const=True),
+                _C.fn_call(
+                    f"unpack_{child.c_type_name}",
+                    [f"&buf[{payload_off}u + ((size_t){iv} * {cws})]", cws, f"&{dst_expr}.{df}[{iv}]"],
+                ),
+            ),
+            _C.if_statement(f"{rc_name} != APX_NO_ERROR", _C.sequence([_C.return_statement(rc_name)])),
+        ])
+        body.append(_C.for_loop(f"{prefix.c_type} {iv} = 0u", f"{iv} < {len_var}", f"++{iv}", loop_body))
+        return
+    elem = ft.elem_type
+    stride = elem.wire_spec.wire_size
+    off_expr = (
+        f"{payload_off}u + (size_t){iv}"
+        if stride == 1
+        else f"{payload_off}u + ((size_t){iv} * {stride}u)"
+    )
+    loop_body = _C.sequence([
+        _C.statement(_C.assignment(f"{dst_expr}.{df}[{iv}]", unpack_scalar_at_offset_expr("buf", off_expr, elem))),
+    ])
+    if elem.limits is not None and elem.limits.needs_runtime_check:
+        loop_body.append(
+            _C.if_statement(
+                build_range_condition(f"{dst_expr}.{df}[{iv}]", elem.limits),
+                _C.sequence([_C.return_statement("APX_VALUE_RANGE_ERROR")]),
+            )
+        )
+    body.append(_C.for_loop(f"{prefix.c_type} {iv} = 0u", f"{iv} < {len_var}", f"++{iv}", loop_body))

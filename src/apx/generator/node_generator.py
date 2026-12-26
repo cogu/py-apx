@@ -13,16 +13,22 @@ from apx.generator.callback_generator import (
 from apx.generator.codec_generator import (
     analyze_source_includes,
     build_dispatch_wrapper_definition,
+    build_pack_record_definition,
     build_read_definition,
     build_unpack_helper_definition,
+    build_unpack_record_definition,
     build_write_definition,
+    collect_record_helpers,
     length_macro,
+    make_pack_record_function,
     make_read_function,
     make_unpack_helper_function,
+    make_unpack_record_function,
     make_write_function,
     offset_macro,
     port_id_macro,
     port_needs_unpack_helper,
+    wire_size_macro,
 )
 from apx.generator.config import (
     GeneratedFiles,
@@ -456,11 +462,12 @@ class NodeGenerator:
         source_name: str,
         callbacks: ResolvedCallbacks,
     ) -> cfile.core.Sequence:
-        for port in (*resolved.provide_ports, *resolved.require_ports):
-            if isinstance(port.value_type, RecordTypeInfo):
-                raise NotImplementedError(
-                    f"Port '{port.name}': records are not yet supported in py-apx"
-                )
+        pack_records, unpack_records = collect_record_helpers(resolved)
+        all_records_map: dict[str, RecordTypeInfo] = {}
+        for rec in (*pack_records, *unpack_records):
+            all_records_map.setdefault(rec.c_type_name, rec)
+        all_records = list(all_records_map.values())
+
         inc_flags = analyze_source_includes(
             resolved,
             has_any_callback=callbacks.has_any_callback,
@@ -494,14 +501,18 @@ class NodeGenerator:
         code.append(_C.blank())
 
         # PRIVATE CONSTANTS AND DATA TYPES
-        self._append_private_constants(code, resolved)
+        self._append_private_constants(code, resolved, all_records)
 
         # PRIVATE FUNCTION PROTOTYPES
         unpack_ports = [port for port in resolved.require_ports if port_needs_unpack_helper(port)]
-        has_private_fns = bool(unpack_ports) or callbacks.has_any_callback
+        has_private_fns = bool(pack_records or unpack_records or unpack_ports or callbacks.has_any_callback)
         if has_private_fns:
             code.append(_C.blank())
             code.extend(make_section_banner("PRIVATE FUNCTION PROTOTYPES"))
+            for rec in pack_records:
+                code.append(_C.declaration_statement(make_pack_record_function(rec)))
+            for rec in unpack_records:
+                code.append(_C.declaration_statement(make_unpack_record_function(rec)))
             for port in unpack_ports:
                 code.append(_C.declaration_statement(make_unpack_helper_function(port)))
             for port in resolved.require_ports:
@@ -523,7 +534,7 @@ class NodeGenerator:
         # PRIVATE FUNCTIONS
         if has_private_fns:
             code.append(_C.blank())
-            self._append_private_functions(code, resolved, callbacks)
+            self._append_private_functions(code, resolved, callbacks, pack_records, unpack_records)
 
         return code
 
@@ -531,6 +542,7 @@ class NodeGenerator:
         self,
         code: cfile.core.Sequence,
         resolved: ResolvedStaticNode,
+        all_records: list[RecordTypeInfo],
     ) -> None:
         node_data = resolved.node_instance.node_data
         code.extend(make_section_banner("PRIVATE CONSTANTS AND DATA TYPES"))
@@ -549,6 +561,11 @@ class NodeGenerator:
             code.append(_C.blank())
             code.append(_C.define_directive(offset_macro(port), f"{port.data_offset}u"))
             code.append(_C.define_directive(length_macro(port), f"{port.data_size}u"))
+
+        if all_records:
+            code.append(_C.blank())
+            for rec in all_records:
+                code.append(_C.define_directive(wire_size_macro(rec.c_type_name), f"{rec.wire_size}u"))
 
     def _build_init_data_initializer(
         self,
@@ -790,9 +807,23 @@ class NodeGenerator:
         code: cfile.core.Sequence,
         resolved: ResolvedStaticNode,
         callbacks: ResolvedCallbacks,
+        pack_records: list[RecordTypeInfo],
+        unpack_records: list[RecordTypeInfo],
     ) -> None:
         code.extend(make_section_banner("PRIVATE FUNCTIONS"))
         emitted_any = False
+        for rec in pack_records:
+            if emitted_any:
+                code.append(_C.blank())
+            code.append(build_pack_record_definition(rec))
+            emitted_any = True
+
+        for rec in unpack_records:
+            if emitted_any:
+                code.append(_C.blank())
+            code.append(build_unpack_record_definition(rec))
+            emitted_any = True
+
         for port in resolved.require_ports:
             if not port_needs_unpack_helper(port):
                 continue

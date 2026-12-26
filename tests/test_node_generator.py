@@ -636,17 +636,15 @@ class TestNodeGeneratorLayoutAndRendering(unittest.TestCase):
         with self.assertRaisesRegex(NotImplementedError, "queued ports.*not yet supported in py-apx"):
             gen.render_strings(queued)
 
-        rec_node = apx.Node("RecNode")
-        rec_node.append(apx.ProvidePort("Coord", '{"X"s"Y"s}'))
-        with self.assertRaisesRegex(
-            NotImplementedError, "records are not yet supported in py-apx"
-        ):
-            gen.render_strings(rec_node)
-
         char_node = apx.Node("CharNode")
         char_node.append(apx.ProvidePort("Letter", "a"))
         with self.assertRaisesRegex(NotImplementedError, "scalar character.*not yet supported in py-apx"):
             gen.render_strings(char_node)
+
+        u16str_node = apx.Node("Utf16Node")
+        u16str_node.append(apx.ProvidePort("Text", "u[4]"))
+        with self.assertRaisesRegex(NotImplementedError, "UTF-16/UTF-32.*not yet supported in py-apx"):
+            gen.render_strings(u16str_node)
 
         bad_limits = 'APX/1.3\nN"BadLim"\nP"Val"C(10,5):=5\n'
         with self.assertRaisesRegex(ValueError, "lower > upper"):
@@ -1456,6 +1454,185 @@ int main(void)
             self.assertEqual(compile_proc.returncode, 0, f"DynBytes build failed:\n{compile_proc.stderr}")
             run_proc = subprocess.run([str(exe_path)], capture_output=True, text=True, check=False)
             self.assertEqual(run_proc.returncode, 0, f"DynBytes harness exited with step {run_proc.returncode}")
+
+    def test_records_nested_structs_record_arrays_and_vm_wire_parity(self) -> None:
+        assert _CC_BIN is not None
+        prov_idl = (
+            "APX/1.3\n"
+            'N"RecProv"\n'
+            'T"Coord2D_t"{"X"s(-1000,1000)"Y"s(-1000,1000)}\n'
+            'T"DiagEvent_t"{"Code"S(0,9999)"Label"A[8*]"Severity"C(0,3)"Active"b}\n'
+            'T"VehiclePosition_t"{"Coord"T["Coord2D_t"]"Heading"S(0,3599)}\n'
+            'P"DiagEvent"T["DiagEvent_t"]:={0,"",0,0}\n'
+            'P"VehiclePosition"T["VehiclePosition_t"]:={{0,0},0}\n'
+            'P"Waypoints"T["Coord2D_t"][2]:={{0,0},{0,0}}\n'
+            'P"Track"T["Coord2D_t"][3*]\n'
+        )
+        cons_idl = prov_idl.replace('N"RecProv"', 'N"RecCons"').replace('\nP"', '\nR"')
+
+        # Compute exact expected wire bytes from py-apx's own runtime VM for DiagEvent, VehiclePosition, Waypoints
+        parsed_prov = apx.parser.NodeParser().loads(prov_idl)
+        parsed_prov.finalize()
+        vm_node = apx.runtime.NodeInstance(parsed_prov)
+        vm_node.write_port("DiagEvent", {"Code": 1234, "Label": "Hi", "Severity": 2, "Active": True})
+        vm_node.write_port("VehiclePosition", {"Coord": {"X": -250, "Y": 500}, "Heading": 1800})
+        vm_node.write_port("Waypoints", [{"X": 10, "Y": -20}, {"X": 30, "Y": -40}])
+        # Ports sorted alphabetically: DiagEvent (0..13), Track (13..26), VehiclePosition (26..32), Waypoints (32..40)
+        vm_snapshot = vm_node.node_data.read_out_snapshot()
+        diag_off = vm_node.find_provide_port("DiagEvent")
+        pos_off = vm_node.find_provide_port("VehiclePosition")
+        wp_off = vm_node.find_provide_port("Waypoints")
+        assert diag_off is not None and pos_off is not None and wp_off is not None
+        diag_expected = ", ".join(
+            f"0x{b:02X}u" for b in vm_snapshot[diag_off.data_offset:diag_off.data_offset + diag_off.data_size]
+        )
+        pos_expected = ", ".join(
+            f"0x{b:02X}u" for b in vm_snapshot[pos_off.data_offset:pos_off.data_offset + pos_off.data_size]
+        )
+        wp_expected = ", ".join(
+            f"0x{b:02X}u" for b in vm_snapshot[wp_off.data_offset:wp_off.data_offset + wp_off.data_size]
+        )
+
+        harness_c = f"""\
+#include "ApxNode_RecProv.h"
+#include "ApxNode_RecCons.h"
+#include "ApxNode_RecCons_Cbk.h"
+#include <string.h>
+
+static uint8_t const k_diag_vm[{diag_off.data_size}] = {{{diag_expected}}};
+static uint8_t const k_pos_vm[{pos_off.data_size}] = {{{pos_expected}}};
+static uint8_t const k_wp_vm[{wp_off.data_size}] = {{{wp_expected}}};
+static int g_pos_cbk_calls = 0;
+static VehiclePosition_t g_last_pos;
+static int g_err_calls = 0;
+static apx_error_t g_last_err = APX_NO_ERROR;
+
+void RecCons_VehiclePosition_Cbk(VehiclePosition_t const *val)
+{{
+  ++g_pos_cbk_calls;
+  g_last_pos = *val;
+}}
+void RecCons_OnReadError_Cbk(apx_port_id_t port_id, apx_error_t error)
+{{
+  (void)port_id;
+  ++g_err_calls;
+  g_last_err = error;
+}}
+
+int main(void)
+{{
+  struct apx_client_tag client = {{0}};
+  if (ApxNode_Attach_RecProv(&client) != APX_NO_ERROR) return 1;
+  struct apx_node_instance_tag *pi = ApxNode_GetNodeInstance_RecProv();
+
+  /* Validation failures on DiagEvent (Code, Label UTF-8/len, Severity) */
+  DiagEvent_t bad_ev = {{10000u, "Hi", 1u, true}};
+  if (ApxNode_Write_RecProv_DiagEvent(&bad_ev) != APX_VALUE_RANGE_ERROR) return 2;
+  DiagEvent_t bad_utf8_ev = {{10u, {{(char)0xFF, '\\0'}}, 1u, true}};
+  if (ApxNode_Write_RecProv_DiagEvent(&bad_utf8_ev) != APX_VALUE_CONVERSION_ERROR) return 3;
+
+  /* Write exact values matching Python VM */
+  DiagEvent_t ev = {{1234u, "Hi", 2u, true}};
+  if (ApxNode_Write_RecProv_DiagEvent(&ev) != APX_NO_ERROR) return 4;
+
+  VehiclePosition_t bad_pos = {{{{-1001, 0}}, 100u}};
+  if (ApxNode_Write_RecProv_VehiclePosition(&bad_pos) != APX_VALUE_RANGE_ERROR) return 5;
+  VehiclePosition_t pos = {{{{-250, 500}}, 1800u}};
+  if (ApxNode_Write_RecProv_VehiclePosition(&pos) != APX_NO_ERROR) return 6;
+
+  Coord2D_t const wps[WAYPOINTS_LEN] = {{{{10, -20}}, {{30, -40}}}};
+  if (ApxNode_Write_RecProv_Waypoints(wps) != APX_NO_ERROR) return 7;
+
+  Track_t track = {{2u, {{{{100, 200}}, {{-300, 400}}}}}};
+  if (ApxNode_Write_RecProv_Track(&track) != APX_NO_ERROR) return 8;
+
+  /* Byte-for-byte wire parity with py-apx VM (including padded_next on DiagEvent)! */
+  if (memcmp(&pi->out_buf[{diag_off.data_offset}], k_diag_vm, sizeof(k_diag_vm)) != 0) return 9;
+  if (memcmp(&pi->out_buf[{pos_off.data_offset}], k_pos_vm, sizeof(k_pos_vm)) != 0) return 10;
+  if (memcmp(&pi->out_buf[{wp_off.data_offset}], k_wp_vm, sizeof(k_wp_vm)) != 0) return 20;
+
+  apx_size_t const total_sz = pi->desc->provide_data_size;
+  uint8_t *saved = (uint8_t *)malloc(total_sz);
+  memcpy(saved, pi->out_buf, total_sz);
+  ApxNode_Detach_RecProv();
+
+  /* Read back on consumer and verify callback + atomic preservation on error */
+  if (ApxNode_Attach_RecCons(&client) != APX_NO_ERROR) return 11;
+  struct apx_node_instance_tag *ci = ApxNode_GetNodeInstance_RecCons();
+  memcpy(ci->in_buf, saved, total_sz);
+
+  DiagEvent_t out_ev;
+  if (ApxNode_Read_RecCons_DiagEvent(&out_ev) != APX_NO_ERROR) return 12;
+  if ((out_ev.Code != 1234u) || (strcmp(out_ev.Label, "Hi") != 0) ||
+      (out_ev.Severity != 2u) || (!out_ev.Active)) return 13;
+
+  Coord2D_t out_wps[WAYPOINTS_LEN];
+  if (ApxNode_Read_RecCons_Waypoints(out_wps) != APX_NO_ERROR) return 14;
+  if ((out_wps[0].X != 10) || (out_wps[1].Y != -40)) return 15;
+
+  Track_t out_track;
+  if (ApxNode_Read_RecCons_Track(&out_track) != APX_NO_ERROR) return 16;
+  if ((out_track.length != 2u) || (out_track.elements[1].X != -300) || (out_track.elements[1].Y != 400)) return 17;
+
+  /* Dispatch VehiclePosition callback (valid then corrupted Heading > 3599) */
+  apx_size_t const poff = ci->desc->require_port_offsets_u16[APX_RECCONS_REQUIRE_PORT_VEHICLEPOSITION];
+  apx_size_t const psz = ci->desc->require_port_offsets_u16[APX_RECCONS_REQUIRE_PORT_VEHICLEPOSITION + 1u] - poff;
+  ci->handlers.require_port_dispatch[APX_RECCONS_REQUIRE_PORT_VEHICLEPOSITION](NULL, &ci->in_buf[poff], psz);
+  if ((g_pos_cbk_calls != 1) || (g_last_pos.Coord.X != -250) || (g_last_pos.Heading != 1800u)) return 18;
+
+  uint8_t bad_wire[6] = {{0u, 0u, 0u, 0u, 0xFFu, 0xFFu}};
+  ci->handlers.require_port_dispatch[APX_RECCONS_REQUIRE_PORT_VEHICLEPOSITION](NULL, bad_wire, sizeof(bad_wire));
+  if ((g_err_calls != 1) || (g_last_err != APX_VALUE_RANGE_ERROR)) return 19;
+
+  free(saved);
+  return 0;
+}}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inc_dir = root / "include"
+            src_dir = root / "src"
+            prov_cfg = GeneratorConfig(
+                output_dir=root,
+                include_dir=inc_dir,
+                src_dir=src_dir,
+                types_header_name="SharedRec_Types.h",
+            )
+            cons_cfg = GeneratorConfig(
+                output_dir=root,
+                include_dir=inc_dir,
+                src_dir=src_dir,
+                types_header_name="SharedRec_Types.h",
+                callbacks=CallbackConfig(require_ports=["VehiclePosition"], on_read_error=True),
+            )
+            prov_files = NodeGenerator(prov_cfg).generate(prov_idl)
+            cons_files = NodeGenerator(cons_cfg).generate(cons_idl)
+            TypeHeaderGenerator.from_nodes([prov_idl, cons_idl], "SharedRec_Types.h", config=prov_cfg).write_file(
+                inc_dir
+            )
+
+            stub_path = src_dir / "runtime_stub.c"
+            stub_path.write_text(_STATIC_RUNTIME_STUB_C + "\n" + harness_c, encoding="utf-8")
+            exe_path = root / "rec_harness"
+            cmd = [
+                _CC_BIN,
+                "-std=c99",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-Wpedantic",
+                f"-I{inc_dir}",
+                f"-I{_C_STUBS_INCLUDE}",
+                str(prov_files.node_source),
+                str(cons_files.node_source),
+                str(stub_path),
+                "-o",
+                str(exe_path),
+            ]
+            compile_proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(compile_proc.returncode, 0, f"Record build failed:\n{compile_proc.stderr}")
+            run_proc = subprocess.run([str(exe_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(run_proc.returncode, 0, f"Record harness exited with step {run_proc.returncode}")
 
 
 if __name__ == "__main__":
