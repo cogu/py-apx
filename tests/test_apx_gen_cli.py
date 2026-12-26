@@ -5,8 +5,11 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from apx.generator.cli import main as cli_main
 

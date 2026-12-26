@@ -6,9 +6,12 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import zlib
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import apx
 from apx.generator import (
