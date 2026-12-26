@@ -260,6 +260,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=True,
         help="Sort data types and ports alphabetically (default: --sort).",
     )
+    compact_parser.add_argument(
+        "--mirror",
+        action="store_true",
+        help="Invert provide and require ports in the output node.",
+    )
     compact_parser.set_defaults(subparser=compact_parser)
 
     # normalize
@@ -269,6 +274,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         description="Normalize an APX file by sorting elements and using named type references.",
     )
     _add_common_io_args(normalize_parser)
+    normalize_parser.add_argument(
+        "--mirror",
+        action="store_true",
+        help="Invert provide and require ports in the output node.",
+    )
     normalize_parser.set_defaults(subparser=normalize_parser)
 
     # upgrade
@@ -399,7 +409,10 @@ def _cmd_compact(args: argparse.Namespace) -> int:
     text = _read_single_input(args.input_file, args.subparser)
     if text is None:
         return 1
-    node = NodeParser().loads(text, auto_upgrade=args.upgrade_v12, sort=args.sort)
+    if args.mirror:
+        node = mirror_node(text, sort=args.sort, auto_upgrade=args.upgrade_v12)
+    else:
+        node = NodeParser().loads(text, auto_upgrade=args.upgrade_v12, sort=args.sort)
     rendered = _serialize_node(node, compact=True)
     _write_text_output(rendered, input_file=args.input_file, output_file=args.output_file)
     return 0
@@ -409,7 +422,10 @@ def _cmd_normalize(args: argparse.Namespace) -> int:
     text = _read_single_input(args.input_file, args.subparser)
     if text is None:
         return 1
-    node = NodeParser().loads(text, auto_upgrade=args.upgrade_v12, sort=True)
+    if args.mirror:
+        node = mirror_node(text, sort=True, auto_upgrade=args.upgrade_v12)
+    else:
+        node = NodeParser().loads(text, auto_upgrade=args.upgrade_v12, sort=True)
     rendered = _serialize_node(node, compact=False)
     _write_text_output(rendered, input_file=args.input_file, output_file=args.output_file)
     return 0

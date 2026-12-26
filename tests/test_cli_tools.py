@@ -331,6 +331,20 @@ class TestApxTransformCli(unittest.TestCase):
             self.assertIn('T["Speed_t"]', norm_text)
             self.assertNotIn("T[2]", norm_text)
 
+            stdout_cm = StringIO()
+            with redirect_stdout(stdout_cm):
+                rc_cm = transform_main(["compact", "--mirror", str(apx_path), "-o", "-"])
+            self.assertEqual(rc_cm, 0)
+            self.assertIn('P"Ignition"b:=0', stdout_cm.getvalue())
+            self.assertIn('R"VehicleSpeed"T[2]:=0', stdout_cm.getvalue())
+
+            stdout_nm = StringIO()
+            with redirect_stdout(stdout_nm):
+                rc_nm = transform_main(["normalize", "--mirror", str(compact_path), "-o", "-"])
+            self.assertEqual(rc_nm, 0)
+            self.assertIn('P"Ignition"b:=0', stdout_nm.getvalue())
+            self.assertIn('R"VehicleSpeed"T["Speed_t"]:=0', stdout_nm.getvalue())
+
     def test_upgrade_check_and_convert(self) -> None:
         stdout_ok = StringIO()
         with patch.object(sys, "stdin", _FakeStdin(SAMPLE_V12_NODE)), redirect_stdout(stdout_ok):
