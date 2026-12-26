@@ -4,6 +4,16 @@
 #include <stdint.h>
 #include <string.h>
 
+static inline void cutil_pack_u8(uint8_t *p, uint8_t v)
+{
+  p[0] = v;
+}
+
+static inline uint8_t cutil_unpack_u8(uint8_t const *p)
+{
+  return p[0];
+}
+
 static inline void cutil_pack_i8(uint8_t *p, int8_t v)
 {
   uint8_t u = (uint8_t)v;

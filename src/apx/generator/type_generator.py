@@ -14,6 +14,7 @@ from apx.generator.config import (
     make_section_banner,
 )
 from apx.generator.type_model import (
+    LengthMacro,
     LimitMacros,
     NodeInput,
     ResolvedStaticNode,
@@ -37,6 +38,22 @@ def make_include_guard(filename: str) -> str:
         Uppercase C preprocessor guard identifier (for example ``TEMPSENSOR_TYPES_H``).
     """
     return _NON_IDENT_RE.sub("_", filename).upper()
+
+
+def _struct_tag_for(symbol_name: str) -> str:
+    base = symbol_name[:-2] if len(symbol_name) > 2 and symbol_name.endswith(("_t", "_T")) else symbol_name
+    return f"{base}_tag"
+
+
+def _c_type_name_of(dt: ar_model_elem.DataType) -> str:
+    if isinstance(dt, ar_model_elem.ScalarType):
+        assert dt.base_type.native_declaration is not None
+        return dt.base_type.native_declaration
+    if isinstance(dt, ar_model_elem.RefType):
+        return dt.impl_type.symbol_name if dt.impl_type is not None else dt.symbol_name
+    if isinstance(dt, ar_model_elem.ImplementationType):
+        return dt.symbol_name
+    raise TypeError(f"Unsupported autosar.model DataType: {type(dt).__name__}")
 
 
 class TypeHeaderGenerator:
@@ -91,6 +108,7 @@ class TypeHeaderGenerator:
         merged = build_shared_types_model(
             nodes,
             create_port_types=cfg.create_port_types,
+            dynamic_byte_array_style=cfg.dynamic_byte_array_style,
         )
         return cls(merged, config=cfg, filename=filename)
 
@@ -118,11 +136,23 @@ class TypeHeaderGenerator:
 
         ordered_types = self._types.impl_model.get_ordered_implementation_types()
         declared_names = {dt.symbol_name for dt in ordered_types}
-        limits_by_type: dict[str, list[LimitMacros]] = {}
+
+        lengths_before: dict[str, list[LengthMacro]] = {}
+        standalone_lengths: list[LengthMacro] = []
+        for lm in self._types.length_macros:
+            if lm.owner_type is not None and lm.owner_type in declared_names:
+                lengths_before.setdefault(lm.owner_type, []).append(lm)
+            else:
+                standalone_lengths.append(lm)
+
+        limits_before: dict[str, list[LimitMacros]] = {}
+        limits_after: dict[str, list[LimitMacros]] = {}
         standalone_limits: list[LimitMacros] = []
         for lim in self._types.limit_macros:
-            if lim.cast_type in declared_names:
-                limits_by_type.setdefault(lim.cast_type, []).append(lim)
+            if lim.owner_type is not None and lim.owner_type in declared_names:
+                limits_before.setdefault(lim.owner_type, []).append(lim)
+            elif lim.cast_type in declared_names:
+                limits_after.setdefault(lim.cast_type, []).append(lim)
             else:
                 standalone_limits.append(lim)
 
@@ -138,17 +168,24 @@ class TypeHeaderGenerator:
         for dt in ordered_types:
             if emitted_any:
                 body.append(_C.blank())
-            if isinstance(dt, ar_model_elem.ScalarType):
-                native_decl = dt.base_type.native_declaration
-                assert native_decl is not None
-                body.append(_C.typedef_statement(dt.symbol_name, native_decl))
-                for lim in limits_by_type.get(dt.symbol_name, ()):
-                    self._append_limit_defines(body, lim)
-                for vt in vt_by_type.get(dt.symbol_name, ()):
-                    self._append_vt_define(body, vt)
-                emitted_any = True
-            else:
-                raise NotImplementedError(f"Type element '{type(dt).__name__}' is not yet supported in py-apx")
+            for lm in lengths_before.get(dt.symbol_name, ()):
+                self._append_length_define(body, lm)
+            for lim in limits_before.get(dt.symbol_name, ()):
+                self._append_limit_defines(body, lim)
+
+            self._append_type_declaration(body, dt)
+
+            for lim in limits_after.get(dt.symbol_name, ()):
+                self._append_limit_defines(body, lim)
+            for vt in vt_by_type.get(dt.symbol_name, ()):
+                self._append_vt_define(body, vt)
+            emitted_any = True
+
+        for lm in standalone_lengths:
+            if emitted_any:
+                body.append(_C.blank())
+            self._append_length_define(body, lm)
+            emitted_any = True
 
         for lim in standalone_limits:
             if emitted_any:
@@ -171,6 +208,49 @@ class TypeHeaderGenerator:
         ])
         doc.extend(_C.header_guard(guard, body, extern_c=True, includes=includes))
         return doc
+
+    def _append_type_declaration(
+        self,
+        body: cfile.core.Sequence,
+        dt: ar_model_elem.DataType,
+    ) -> None:
+        if isinstance(dt, ar_model_elem.ScalarType):
+            native_decl = dt.base_type.native_declaration
+            assert native_decl is not None
+            body.append(_C.typedef_statement(dt.symbol_name, native_decl))
+        elif isinstance(dt, ar_model_elem.ArrayType):
+            leaf = dt.leaf_element.data_type if dt.leaf_element is not None else None
+            assert leaf is not None
+            elem_c_type = _c_type_name_of(leaf)
+            dims = dt.c_dimensions if dt.c_dimensions else list(dt.dimensions)
+            body.append(_C.typedef_statement(dt.symbol_name, elem_c_type, array=dims))
+        elif isinstance(dt, ar_model_elem.RecordType):
+            members = []
+            for el in dt.sub_elements:
+                assert el.name is not None
+                sub_dt = el.data_type
+                assert sub_dt is not None
+                if isinstance(sub_dt, ar_model_elem.ArrayType):
+                    leaf = sub_dt.leaf_element.data_type if sub_dt.leaf_element is not None else None
+                    assert leaf is not None
+                    dims = sub_dt.c_dimensions if sub_dt.c_dimensions else list(sub_dt.dimensions)
+                    members.append(_C.struct_member(el.name, _c_type_name_of(leaf), array=dims))
+                else:
+                    members.append(_C.struct_member(el.name, _c_type_name_of(sub_dt)))
+            st = _C.struct(_struct_tag_for(dt.symbol_name), members=members)
+            body.append(_C.typedef_statement(dt.symbol_name, _C.declaration(st)))
+        else:
+            raise NotImplementedError(f"Type element '{type(dt).__name__}' is not yet supported in py-apx")
+
+    def _append_length_define(
+        self,
+        body: cfile.core.Sequence,
+        lm: LengthMacro,
+    ) -> None:
+        if lm.cast_type is not None:
+            body.append(_C.define_directive(lm.macro_name, f"(({lm.cast_type}){lm.value}u)"))
+        else:
+            body.append(_C.define_directive(lm.macro_name, f"{lm.value}u"))
 
     def _append_limit_defines(
         self,

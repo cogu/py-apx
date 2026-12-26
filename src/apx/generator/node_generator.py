@@ -121,6 +121,7 @@ class NodeGenerator:
         return build_static_node_model(
             node,
             create_port_types=self._config.create_port_types,
+            dynamic_byte_array_style=self._config.dynamic_byte_array_style,
         )
 
     def render_strings(self, node: NodeInput) -> dict[str, str]:
@@ -182,6 +183,7 @@ class NodeGenerator:
             merged = build_shared_types_model(
                 resolved_nodes,
                 create_port_types=self._config.create_port_types,
+                dynamic_byte_array_style=self._config.dynamic_byte_array_style,
             )
             if merged.has_content:
                 type_gen = TypeHeaderGenerator(merged, config=self._config)
@@ -266,6 +268,7 @@ class NodeGenerator:
             merged = build_shared_types_model(
                 resolved_nodes,
                 create_port_types=self._config.create_port_types,
+                dynamic_byte_array_style=self._config.dynamic_byte_array_style,
             )
             if merged.has_content:
                 type_gen = TypeHeaderGenerator(merged, config=self._config)
@@ -481,6 +484,11 @@ class NodeGenerator:
         source_name: str,
         callbacks: ResolvedCallbacks,
     ) -> cfile.core.Sequence:
+        for port in (*resolved.provide_ports, *resolved.require_ports):
+            if not port.is_scalar:
+                raise NotImplementedError(
+                    f"Port '{port.name}': arrays, strings, and records are not yet supported in py-apx"
+                )
         code = _C.sequence([
             make_file_header(
                 source_name,

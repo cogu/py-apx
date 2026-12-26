@@ -4,7 +4,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 import re
-from autosar.model import EnumLiteral, ImplementationModel, RangeConstant
+from typing import Literal
+from autosar.model import EnumLiteral, ImplementationModel, MemberSpec, RangeConstant
 import autosar.model.element as ar_model_elem
 import apx.base as apx_base
 import apx.model as apx_model
@@ -13,6 +14,7 @@ from apx.runtime.node_instance import NodeInstance, PortInstance
 
 NodeInput = apx_model.Node | apx_base.Node | NodeInstance | str
 _NON_IDENT_RE = re.compile(r"[^A-Za-z0-9_]")
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[0-9])(?=[A-Z][a-z])")
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,61 @@ _SCALAR_WIRE_SPECS: dict[apx_base.TypeCode, ScalarWireSpec] = {
 
 
 @dataclass(frozen=True)
+class LengthPrefixSpec:
+    """Wire encoding metadata for a dynamic array or dynamic string length prefix.
+
+    Attributes:
+        c_type: Unsigned integer C type (``uint8_t``, ``uint16_t``, or ``uint32_t``).
+        byte_size: Prefix byte width on the wire (1, 2, or 4).
+        pack_fn: ``pack.h`` function used to pack the length prefix.
+        unpack_fn: ``pack.h`` function used to unpack the length prefix.
+    """
+
+    c_type: str
+    byte_size: int
+    pack_fn: str
+    unpack_fn: str
+
+
+def length_prefix_spec_for(max_len: int) -> LengthPrefixSpec:
+    """Return the :class:`LengthPrefixSpec` required for a dynamic array/string of capacity ``max_len``.
+
+    Args:
+        max_len: Declared maximum element or byte capacity (must be ``>= 1``).
+
+    Returns:
+        Matching 1-byte, 2-byte LE, or 4-byte LE :class:`LengthPrefixSpec`.
+
+    Raises:
+        ValueError: If ``max_len`` is outside ``[1, 4294967295]``.
+    """
+    if max_len < 1 or max_len > 0xFFFFFFFF:
+        raise ValueError(f"Invalid dynamic array/string capacity {max_len}")
+    if max_len <= 0xFF:
+        return LengthPrefixSpec("uint8_t", 1, "cutil_pack_u8", "cutil_unpack_u8")
+    if max_len <= 0xFFFF:
+        return LengthPrefixSpec("uint16_t", 2, "cutil_pack_u16_le", "cutil_unpack_u16_le")
+    return LengthPrefixSpec("uint32_t", 4, "cutil_pack_u32_le", "cutil_unpack_u32_le")
+
+
+@dataclass(frozen=True)
+class LengthMacro:
+    """C preprocessor length or maximum-capacity constant (``*_LEN`` or ``*_MAX_LEN``).
+
+    Attributes:
+        macro_name: Uppercase C macro identifier (for example ``VIN_PREFIX_LEN``).
+        value: Positive integer capacity or length.
+        owner_type: Optional C typedef symbol that references this macro (placed above it).
+        cast_type: Optional C type cast (for example ``uint8_t`` -> ``((uint8_t)128u)``).
+    """
+
+    macro_name: str
+    value: int
+    owner_type: str | None = None
+    cast_type: str | None = None
+
+
+@dataclass(frozen=True)
 class LimitMacros:
     """C range-limit macro metadata and active runtime check flags for a bounded scalar.
 
@@ -88,6 +145,7 @@ class LimitMacros:
         wire_spec: Scalar C wire metadata used to format the limit literal.
         check_lower: ``True`` when values strictly below ``lower_limit`` are representable in C.
         check_upper: ``True`` when values strictly above ``upper_limit`` are representable in C.
+        owner_type: Optional enclosing record typedef symbol (emits field limits right above the struct).
     """
 
     cast_type: str
@@ -97,6 +155,7 @@ class LimitMacros:
     wire_spec: ScalarWireSpec
     check_lower: bool
     check_upper: bool
+    owner_type: str | None = None
 
     @property
     def needs_runtime_check(self) -> bool:
@@ -122,20 +181,115 @@ class ValueTableConstant:
 
 
 @dataclass(frozen=True)
-class ResolvedScalarPort:
-    """Resolved code-generation metadata for a single scalar provide or require port.
+class ScalarTypeInfo:
+    """Resolved metadata for a scalar C value (integer, ``bool``, or single byte)."""
 
-    Attributes:
-        port_instance: Compiled :class:`~apx.runtime.node_instance.PortInstance` with offset and size.
-        c_type_name: C typedef name representing this port's signal value.
-        wire_spec: Underlying C scalar wire layout and ``pack.h`` helper metadata.
-        limits: Optional :class:`LimitMacros` when ``(min, max)`` bounds apply to this port.
-    """
-
-    port_instance: PortInstance
     c_type_name: str
     wire_spec: ScalarWireSpec
     limits: LimitMacros | None = None
+
+    @property
+    def wire_size(self) -> int:
+        """Return wire size in bytes."""
+        return self.wire_spec.wire_size
+
+
+@dataclass(frozen=True)
+class StringTypeInfo:
+    """Resolved metadata for a fixed or dynamic ASCII/Latin-1 (``a``) or UTF-8 (``A``) string."""
+
+    c_type_name: str | None
+    max_len: int
+    len_macro: str
+    is_dynamic: bool
+    is_utf8: bool
+    length_prefix: LengthPrefixSpec | None = None
+
+    @property
+    def wire_size(self) -> int:
+        """Return total static wire slot size (including length prefix if dynamic)."""
+        prefix_bytes = self.length_prefix.byte_size if self.length_prefix is not None else 0
+        return prefix_bytes + self.max_len
+
+
+@dataclass(frozen=True)
+class FixedArrayTypeInfo:
+    """Resolved metadata for a fixed-length byte, scalar, or record array (``T[N]`` / ``B[N]``)."""
+
+    elem_type: ScalarTypeInfo | RecordTypeInfo
+    length: int
+    len_macro: str
+    is_byte_array: bool
+
+    @property
+    def wire_size(self) -> int:
+        """Return total wire size in bytes."""
+        return self.length * self.elem_type.wire_size
+
+
+@dataclass(frozen=True)
+class DynamicArrayTypeInfo:
+    """Resolved metadata for a dynamic byte, scalar, or record array (``T[N*]`` / ``B[N*]``)."""
+
+    c_type_name: str | None
+    elem_type: ScalarTypeInfo | RecordTypeInfo
+    max_len: int
+    len_macro: str
+    length_prefix: LengthPrefixSpec
+    is_byte_array: bool
+    pointer_style: bool = False
+
+    @property
+    def data_field_name(self) -> str:
+        """Return the wrapper struct array member name (``data`` for bytes, ``elements`` otherwise)."""
+        return "data" if self.is_byte_array else "elements"
+
+    @property
+    def wire_size(self) -> int:
+        """Return total static wire slot size (length prefix + maximum element payload)."""
+        return self.length_prefix.byte_size + (self.max_len * self.elem_type.wire_size)
+
+
+@dataclass(frozen=True)
+class RecordFieldInfo:
+    """Resolved metadata for a single named field inside a record (``struct``)."""
+
+    name: str
+    field_type: ResolvedValueType
+    wire_offset: int
+
+
+@dataclass(frozen=True)
+class RecordTypeInfo:
+    """Resolved metadata for a C ``struct`` record (possibly containing dynamic fields or nested records)."""
+
+    c_type_name: str
+    struct_tag: str
+    fields: tuple[RecordFieldInfo, ...]
+    wire_size: int
+    has_dynamic_field: bool
+
+
+ResolvedValueType = (
+    ScalarTypeInfo
+    | StringTypeInfo
+    | FixedArrayTypeInfo
+    | DynamicArrayTypeInfo
+    | RecordTypeInfo
+)
+
+
+@dataclass(frozen=True)
+class ResolvedPort:
+    """Resolved code-generation metadata for a single provide or require port.
+
+    Attributes:
+        port_instance: Compiled :class:`~apx.runtime.node_instance.PortInstance` with offset and size.
+        value_type: Resolved scalar, string, array, or record type descriptor.
+    """
+
+    port_instance: PortInstance
+    value_type: ResolvedValueType
 
     @property
     def name(self) -> str:
@@ -152,16 +306,63 @@ class ResolvedScalarPort:
         """Return ``True`` if this is a provide port."""
         return self.port_instance.is_provide
 
+    @property
+    def data_offset(self) -> int:
+        """Return the port's byte offset in the node's ``.out`` or ``.in`` buffer."""
+        return self.port_instance.data_offset
+
+    @property
+    def data_size(self) -> int:
+        """Return the port's wire byte length."""
+        return self.port_instance.data_size
+
+    @property
+    def is_scalar(self) -> bool:
+        """Return ``True`` if this port carries a scalar value."""
+        return isinstance(self.value_type, ScalarTypeInfo)
+
+    @property
+    def c_type_name(self) -> str:
+        """Return the C type name for scalar/struct ports (or ``char`` / element type for strings/arrays)."""
+        vt = self.value_type
+        if isinstance(vt, ScalarTypeInfo):
+            return vt.c_type_name
+        if isinstance(vt, RecordTypeInfo):
+            return vt.c_type_name
+        if isinstance(vt, DynamicArrayTypeInfo):
+            return vt.c_type_name if vt.c_type_name is not None else "uint8_t"
+        if isinstance(vt, StringTypeInfo):
+            return vt.c_type_name if vt.c_type_name is not None else "char"
+        return vt.elem_type.c_type_name
+
+    @property
+    def wire_spec(self) -> ScalarWireSpec:
+        """Return the :class:`ScalarWireSpec` for scalar ports (raises ``TypeError`` on composite ports)."""
+        if not isinstance(self.value_type, ScalarTypeInfo):
+            raise TypeError(f"Port '{self.name}' is not a scalar port")
+        return self.value_type.wire_spec
+
+    @property
+    def limits(self) -> LimitMacros | None:
+        """Return scalar :class:`LimitMacros` if present, or ``None``."""
+        if isinstance(self.value_type, ScalarTypeInfo):
+            return self.value_type.limits
+        return None
+
+
+ResolvedScalarPort = ResolvedPort
+
 
 @dataclass(frozen=True)
 class ResolvedTypesModel:
-    """Merged C type, range-limit, and value-table declarations for a ``*_Types.h`` header.
+    """Merged C type, length, range-limit, and value-table declarations for a ``*_Types.h`` header.
 
     Attributes:
         title: Descriptive header target label (for example ``"static node TempSensor"``).
         impl_model: Populated XML-free :class:`autosar.model.ImplementationModel` holding C types.
         limit_macros: Ordered tuple of deduplicated :class:`LimitMacros`.
         value_table_constants: Ordered tuple of deduplicated :class:`ValueTableConstant` entries.
+        length_macros: Ordered tuple of deduplicated :class:`LengthMacro` entries.
         uses_stdbool: ``True`` if ``<stdbool.h>`` is required.
         uses_stdint: ``True`` if ``<stdint.h>`` is required.
     """
@@ -170,6 +371,7 @@ class ResolvedTypesModel:
     impl_model: ImplementationModel
     limit_macros: tuple[LimitMacros, ...]
     value_table_constants: tuple[ValueTableConstant, ...]
+    length_macros: tuple[LengthMacro, ...]
     uses_stdbool: bool
     uses_stdint: bool
 
@@ -180,6 +382,7 @@ class ResolvedTypesModel:
             self.impl_model.get_ordered_implementation_types()
             or self.limit_macros
             or self.value_table_constants
+            or self.length_macros
         )
 
 
@@ -193,12 +396,15 @@ class ResolvedStaticNode:
         types_model: Resolved :class:`ResolvedTypesModel` containing C types, limits, and value tables.
         provide_ports: Ordered tuple of resolved provide ports.
         require_ports: Ordered tuple of resolved require ports.
+        record_types: Ordered tuple of distinct :class:`RecordTypeInfo` definitions used by this node
+            (children before parents).
     """
 
     node_instance: NodeInstance
     types_model: ResolvedTypesModel
-    provide_ports: tuple[ResolvedScalarPort, ...]
-    require_ports: tuple[ResolvedScalarPort, ...]
+    provide_ports: tuple[ResolvedPort, ...]
+    require_ports: tuple[ResolvedPort, ...]
+    record_types: tuple[RecordTypeInfo, ...] = ()
 
     @property
     def name(self) -> str:
@@ -221,6 +427,11 @@ class ResolvedStaticNode:
         return self.types_model.value_table_constants
 
     @property
+    def length_macros(self) -> tuple[LengthMacro, ...]:
+        """Return ordered :class:`LengthMacro` entries for this node."""
+        return self.types_model.length_macros
+
+    @property
     def uses_stdbool(self) -> bool:
         """Return ``True`` if ``<stdbool.h>`` is required by ``<Name>_Types.h``."""
         return self.types_model.uses_stdbool
@@ -232,16 +443,26 @@ class ResolvedStaticNode:
 
     @property
     def has_types_header(self) -> bool:
-        """Return ``True`` if ``<Name>_Types.h`` has types, limits, or value-table macros to emit."""
+        """Return ``True`` if ``<Name>_Types.h`` has types, limits, lengths, or value-table macros."""
         return self.types_model.has_content
 
     @property
     def node_header_uses_stdint(self) -> bool:
         """Return ``True`` if ``ApxNode_<Name>.h`` directly uses ``<stdint.h>`` types in prototypes."""
-        return any(
-            port.c_type_name == port.wire_spec.c_type and port.wire_spec.c_type != "bool"
-            for port in (*self.provide_ports, *self.require_ports)
-        )
+        for port in (*self.provide_ports, *self.require_ports):
+            vt = port.value_type
+            if isinstance(vt, ScalarTypeInfo):
+                if vt.c_type_name == vt.wire_spec.c_type and vt.wire_spec.c_type != "bool":
+                    return True
+            elif isinstance(vt, FixedArrayTypeInfo):
+                if isinstance(vt.elem_type, ScalarTypeInfo):
+                    if vt.elem_type.c_type_name == vt.elem_type.wire_spec.c_type and (
+                        vt.elem_type.wire_spec.c_type != "bool"
+                    ):
+                        return True
+            elif isinstance(vt, DynamicArrayTypeInfo) and vt.pointer_style:
+                return True
+        return False
 
     def as_types_model(self) -> ResolvedTypesModel:
         """Return the :class:`ResolvedTypesModel` view of this node's signal types and constants."""
@@ -271,6 +492,22 @@ def format_c_integer_literal(value: int, wire_spec: ScalarWireSpec) -> str:
     if wire_spec.wire_size == 4 and value == -2147483648:
         return "(-2147483647 - 1)"
     return str(value)
+
+
+def _strip_type_suffix(type_name: str) -> str:
+    if len(type_name) > 2 and type_name.endswith(("_t", "_T")):
+        return type_name[:-2]
+    return type_name
+
+
+def _camel_to_screaming_snake(name: str) -> str:
+    base = _strip_type_suffix(name)
+    snake = _CAMEL_BOUNDARY_RE.sub("_", base)
+    return _NON_IDENT_RE.sub("_", snake).strip("_").upper()
+
+
+def _struct_tag_for(c_type_name: str) -> str:
+    return f"{_strip_type_suffix(c_type_name)}_tag"
 
 
 def _finalize_model_node(
@@ -312,7 +549,34 @@ def _validate_limit_bounds(
         )
 
 
-def _validate_scalar_port(model_port: apx_model.Port) -> ScalarWireSpec:
+def _validate_element(elem: apx_model.DataElement, label: str) -> None:
+    tc = elem.type_code
+    if tc == apx_base.TypeCode.RECORD:
+        if elem.elements is None or not elem.elements:
+            raise ValueError(f"'{label}': empty record is not supported")
+        for child in elem.elements:
+            _validate_element(child, f"{label}.{child.name}")
+        return
+    if tc in (apx_base.TypeCode.CHAR, apx_base.TypeCode.CHAR8):
+        if not elem.is_array or elem.array_len is None or elem.array_len < 1:
+            raise NotImplementedError(
+                f"'{label}': scalar character types ('a'/'A' without [N]) are not yet supported in py-apx"
+            )
+        return
+    if tc in (apx_base.TypeCode.CHAR16, apx_base.TypeCode.CHAR32):
+        raise NotImplementedError(
+            f"'{label}': UTF-16/UTF-32 string types ('{tc.name}') are not yet supported in py-apx"
+        )
+    spec = _SCALAR_WIRE_SPECS.get(tc)
+    if spec is None:
+        raise NotImplementedError(
+            f"'{label}': type code '{tc.name}' is not yet supported in py-apx"
+        )
+    if elem.has_limits and elem.lower_limit is not None and elem.upper_limit is not None:
+        _validate_limit_bounds(label, elem.lower_limit, elem.upper_limit, spec)
+
+
+def _validate_model_port(model_port: apx_model.Port) -> None:
     if model_port.queue_len > 0:
         raise NotImplementedError(
             f"Port '{model_port.name}': queued ports (Q[n]) are not yet supported in py-apx"
@@ -320,33 +584,19 @@ def _validate_scalar_port(model_port: apx_model.Port) -> ScalarWireSpec:
     eff = model_port.effective_element
     if eff is None:
         raise ValueError(f"Port '{model_port.name}' is missing its finalized effective DataElement")
-    if eff.is_array or eff.is_dynamic_array or eff.type_code == apx_base.TypeCode.RECORD:
-        raise NotImplementedError(
-            f"Port '{model_port.name}': arrays, strings, and records are not yet supported in py-apx"
-        )
-    if eff.has_string_type_code:
-        raise NotImplementedError(
-            f"Port '{model_port.name}': character/string types ('a'/'A') are not yet supported in py-apx"
-        )
-    spec = _SCALAR_WIRE_SPECS.get(eff.type_code)
-    if spec is None:
-        raise NotImplementedError(
-            f"Port '{model_port.name}': type code '{eff.type_code.name}' is not yet supported in py-apx"
-        )
     ref_dt = _follow_referenced_datatype(model_port.data_element)
     if ref_dt is not None and ref_dt.data_element is not None and ref_dt.data_element.has_limits:
         dt_el = ref_dt.data_element
-        if dt_el.lower_limit is not None and dt_el.upper_limit is not None:
+        spec = _SCALAR_WIRE_SPECS.get(eff.type_code)
+        if spec is not None and dt_el.lower_limit is not None and dt_el.upper_limit is not None:
             _validate_limit_bounds(ref_dt.name, dt_el.lower_limit, dt_el.upper_limit, spec)
-    if eff.has_limits and eff.lower_limit is not None and eff.upper_limit is not None:
-        _validate_limit_bounds(model_port.name, eff.lower_limit, eff.upper_limit, spec)
-    return spec
+    _validate_element(eff, f"Port '{model_port.name}'")
 
 
 def _prepare_validated_node_instance(node: NodeInput) -> NodeInstance:
     model_node = node.model_node if isinstance(node, NodeInstance) else _finalize_model_node(node)
     for model_port in (*model_node.provide_ports, *model_node.require_ports):
-        _validate_scalar_port(model_port)
+        _validate_model_port(model_port)
     return node if isinstance(node, NodeInstance) else NodeInstance(model_node)
 
 
@@ -362,6 +612,8 @@ def _build_limit_macros(
     lower_limit: int,
     upper_limit: int,
     wire_spec: ScalarWireSpec,
+    *,
+    owner_type: str | None = None,
 ) -> LimitMacros:
     _validate_limit_bounds(prefix_name, lower_limit, upper_limit, wire_spec)
     assert wire_spec.type_min is not None and wire_spec.type_max is not None
@@ -379,13 +631,8 @@ def _build_limit_macros(
         wire_spec=wire_spec,
         check_lower=lower_limit > wire_spec.type_min,
         check_upper=upper_limit < wire_spec.type_max,
+        owner_type=owner_type,
     )
-
-
-def _strip_type_suffix(type_name: str) -> str:
-    if len(type_name) > 2 and type_name.endswith(("_t", "_T")):
-        return type_name[:-2]
-    return type_name
 
 
 def _format_vt_macro(type_name: str, label: str) -> tuple[str, str]:
@@ -454,6 +701,21 @@ def _follow_referenced_datatype(raw_elem: apx_model.DataElement | None) -> apx_m
     return None
 
 
+def _unwrap_to_concrete(elem: apx_model.DataElement) -> tuple[apx_model.DataElement, apx_model.DataType | None]:
+    """Follow non-array ``TYPE_REF_PTR`` chains, returning ``(concrete_elem, innermost_datatype)``."""
+    current = elem
+    last_dt: apx_model.DataType | None = None
+    while (
+        current.type_code == apx_base.TypeCode.TYPE_REF_PTR
+        and not current.is_array
+        and isinstance(current.typeref, apx_model.DataType)
+        and current.typeref.data_element is not None
+    ):
+        last_dt = current.typeref
+        current = current.typeref.data_element
+    return current, last_dt
+
+
 @dataclass
 class _TypeBuildAccumulator:
     impl_model: ImplementationModel
@@ -461,20 +723,44 @@ class _TypeBuildAccumulator:
     type_limits_by_name: dict[str, LimitMacros]
     vt_list: list[ValueTableConstant]
     vt_types_seen: set[str]
+    length_list: list[LengthMacro]
+    length_seen: dict[str, LengthMacro]
+    resolved_named_types: dict[str, ResolvedValueType]
+    record_types: list[RecordTypeInfo]
+    record_seen: set[str]
+    create_port_types: bool
+    dynamic_byte_array_style: Literal["struct", "pointer"]
+
+    def add_length_macro(self, macro: LengthMacro) -> None:
+        """Register a deduplicated length/capacity macro, raising on conflicting values."""
+        existing = self.length_seen.get(macro.macro_name)
+        if existing is not None:
+            if existing.value != macro.value:
+                raise ValueError(
+                    f"Conflicting length macro '{macro.macro_name}': {existing.value} vs {macro.value}"
+                )
+            return
+        self.length_seen[macro.macro_name] = macro
+        self.length_list.append(macro)
+
+    def add_record_type(self, rec: RecordTypeInfo) -> None:
+        """Register a resolved record type in dependency order."""
+        if rec.c_type_name not in self.record_seen:
+            self.record_seen.add(rec.c_type_name)
+            self.record_types.append(rec)
 
 
-def _resolve_single_port(
-    port: PortInstance,
+def _resolve_scalar(
+    raw_elem: apx_model.DataElement,
+    eff_elem: apx_model.DataElement,
+    ref_dt: apx_model.DataType | None,
+    context_name: str,
     acc: _TypeBuildAccumulator,
     *,
-    create_port_types: bool = False,
-) -> ResolvedScalarPort:
-    wire_spec = _validate_scalar_port(port.model_port)
-    raw_elem = port.model_port.data_element
-    eff_elem = port.model_port.effective_element
-    assert eff_elem is not None
-
-    ref_dt = _follow_referenced_datatype(raw_elem)
+    is_port: bool,
+    owner_record: str | None = None,
+) -> ScalarTypeInfo:
+    wire_spec = _SCALAR_WIRE_SPECS[eff_elem.type_code]
     if ref_dt is not None:
         c_type_name = ref_dt.name
         if acc.impl_model.find(c_type_name) is None:
@@ -497,17 +783,27 @@ def _resolve_single_port(
             acc.vt_list.extend(_extract_value_table_constants(ref_dt, wire_spec))
 
         port_limits = acc.type_limits_by_name.get(c_type_name)
-        if raw_elem is not None and raw_elem.has_limits:
-            assert raw_elem.lower_limit is not None and raw_elem.upper_limit is not None
-            port_prefix = f"{port.name}_Port"
+        if raw_elem.has_limits and raw_elem.lower_limit is not None and raw_elem.upper_limit is not None:
+            override_prefix = (
+                f"{_camel_to_screaming_snake(owner_record)}_{context_name.upper()}"
+                if owner_record is not None
+                else f"{context_name}_Port"
+            )
             port_limits = _build_limit_macros(
-                port_prefix, c_type_name, raw_elem.lower_limit, raw_elem.upper_limit, wire_spec
+                override_prefix,
+                c_type_name,
+                raw_elem.lower_limit,
+                raw_elem.upper_limit,
+                wire_spec,
+                owner_type=owner_record,
             )
             acc.limit_list.append(port_limits)
-    elif create_port_types:
-        c_type_name = f"{port.name}_t"
+        return ScalarTypeInfo(c_type_name=c_type_name, wire_spec=wire_spec, limits=port_limits)
+
+    if is_port and acc.create_port_types:
+        c_type_name = f"{context_name}_t"
         if acc.impl_model.find(c_type_name) is not None:
-            c_type_name = f"{port.name}_Port_t"
+            c_type_name = f"{context_name}_Port_t"
         acc.impl_model.create_scalar_type(c_type_name, wire_spec.c_type)
         port_limits = None
         if eff_elem.has_limits and eff_elem.lower_limit is not None and eff_elem.upper_limit is not None:
@@ -516,36 +812,398 @@ def _resolve_single_port(
             )
             acc.type_limits_by_name[c_type_name] = port_limits
             acc.limit_list.append(port_limits)
-    else:
-        c_type_name = wire_spec.c_type
-        port_limits = None
-        if eff_elem.has_limits and eff_elem.lower_limit is not None and eff_elem.upper_limit is not None:
-            port_limits = _build_limit_macros(
-                port.name, c_type_name, eff_elem.lower_limit, eff_elem.upper_limit, wire_spec
-            )
-            acc.limit_list.append(port_limits)
+        return ScalarTypeInfo(c_type_name=c_type_name, wire_spec=wire_spec, limits=port_limits)
 
-    return ResolvedScalarPort(
-        port_instance=port,
+    c_type_name = wire_spec.c_type
+    port_limits = None
+    if eff_elem.has_limits and eff_elem.lower_limit is not None and eff_elem.upper_limit is not None:
+        prefix = (
+            f"{_camel_to_screaming_snake(owner_record)}_{context_name.upper()}"
+            if owner_record is not None
+            else context_name
+        )
+        port_limits = _build_limit_macros(
+            prefix,
+            c_type_name,
+            eff_elem.lower_limit,
+            eff_elem.upper_limit,
+            wire_spec,
+            owner_type=owner_record,
+        )
+        acc.limit_list.append(port_limits)
+    return ScalarTypeInfo(c_type_name=c_type_name, wire_spec=wire_spec, limits=port_limits)
+
+
+def _resolve_string(
+    concrete_elem: apx_model.DataElement,
+    ref_dt: apx_model.DataType | None,
+    context_name: str,
+    acc: _TypeBuildAccumulator,
+    *,
+    is_port: bool,
+    owner_record: str | None = None,
+) -> StringTypeInfo:
+    assert concrete_elem.array_len is not None and concrete_elem.array_len >= 1
+    max_len = concrete_elem.array_len
+    is_dynamic = concrete_elem.is_dynamic_array
+    is_utf8 = concrete_elem.type_code == apx_base.TypeCode.CHAR8
+    prefix = length_prefix_spec_for(max_len) if is_dynamic else None
+    suffix_label = "MAX_LEN" if is_dynamic else "LEN"
+
+    if ref_dt is not None:
+        str_type_name = ref_dt.name
+        c_type_name: str | None = str_type_name
+        len_macro = f"{_camel_to_screaming_snake(ref_dt.name)}_{suffix_label}"
+        acc.add_length_macro(LengthMacro(len_macro, max_len, owner_type=str_type_name))
+        if acc.impl_model.find(str_type_name) is None:
+            acc.impl_model.create_array_type(str_type_name, "char", max_len + 1, size_symbols=f"{len_macro} + 1u")
+    elif owner_record is not None:
+        c_type_name = None
+        len_macro = f"{_camel_to_screaming_snake(owner_record)}_{context_name.upper()}_{suffix_label}"
+        acc.add_length_macro(LengthMacro(len_macro, max_len, owner_type=owner_record))
+    elif is_port and acc.create_port_types:
+        str_type_name = f"{context_name}_t"
+        c_type_name = str_type_name
+        len_macro = f"{_camel_to_screaming_snake(context_name)}_{suffix_label}"
+        acc.add_length_macro(LengthMacro(len_macro, max_len, owner_type=str_type_name))
+        if acc.impl_model.find(str_type_name) is None:
+            acc.impl_model.create_array_type(str_type_name, "char", max_len + 1, size_symbols=f"{len_macro} + 1u")
+    else:
+        c_type_name = None
+        len_macro = f"{_camel_to_screaming_snake(context_name)}_{suffix_label}"
+        acc.add_length_macro(LengthMacro(len_macro, max_len, owner_type=None))
+
+    return StringTypeInfo(
         c_type_name=c_type_name,
-        wire_spec=wire_spec,
-        limits=port_limits,
+        max_len=max_len,
+        len_macro=len_macro,
+        is_dynamic=is_dynamic,
+        is_utf8=is_utf8,
+        length_prefix=prefix,
     )
+
+
+def _resolve_array_element_type(
+    array_elem: apx_model.DataElement,
+    eff_array_elem: apx_model.DataElement,
+    base_name: str,
+    acc: _TypeBuildAccumulator,
+    *,
+    elem_ref_dt: apx_model.DataType | None,
+    owner_record: str | None,
+) -> tuple[ScalarTypeInfo | RecordTypeInfo, bool]:
+    if elem_ref_dt is not None and elem_ref_dt.data_element is not None:
+        inner_conc, inner_dt = _unwrap_to_concrete(elem_ref_dt.data_element)
+        target_dt = inner_dt if inner_dt is not None else elem_ref_dt
+        if inner_conc.type_code == apx_base.TypeCode.RECORD:
+            rec_info = _resolve_record(inner_conc, eff_array_elem, target_dt, base_name, acc)
+            return rec_info, False
+        if inner_conc.type_code in _SCALAR_WIRE_SPECS:
+            scalar_info = _resolve_scalar(
+                elem_ref_dt.data_element,
+                eff_array_elem,
+                target_dt,
+                base_name,
+                acc,
+                is_port=False,
+                owner_record=owner_record,
+            )
+            return scalar_info, False
+        raise NotImplementedError(
+            f"Nested arrays/strings inside array '{base_name}' are not yet supported in py-apx"
+        )
+
+    if eff_array_elem.type_code == apx_base.TypeCode.RECORD:
+        elem_type_name = f"{_strip_type_suffix(base_name)}Elem_t"
+        rec_info = _resolve_record(array_elem, eff_array_elem, None, elem_type_name, acc)
+        return rec_info, False
+
+    if eff_array_elem.type_code not in _SCALAR_WIRE_SPECS:
+        raise NotImplementedError(
+            f"Array element type '{eff_array_elem.type_code.name}' on '{base_name}' is not yet supported in py-apx"
+        )
+
+    wire_spec = _SCALAR_WIRE_SPECS[eff_array_elem.type_code]
+    is_byte = eff_array_elem.type_code == apx_base.TypeCode.BYTE and not eff_array_elem.has_limits
+    if eff_array_elem.has_limits and eff_array_elem.lower_limit is not None and eff_array_elem.upper_limit is not None:
+        elem_c_type = f"{_strip_type_suffix(base_name)}Elem_t"
+        if acc.impl_model.find(elem_c_type) is None:
+            acc.impl_model.create_scalar_type(elem_c_type, wire_spec.c_type)
+        if elem_c_type not in acc.type_limits_by_name:
+            lim = _build_limit_macros(
+                elem_c_type,
+                elem_c_type,
+                eff_array_elem.lower_limit,
+                eff_array_elem.upper_limit,
+                wire_spec,
+            )
+            acc.type_limits_by_name[elem_c_type] = lim
+            acc.limit_list.append(lim)
+        return ScalarTypeInfo(elem_c_type, wire_spec, acc.type_limits_by_name[elem_c_type]), False
+    return ScalarTypeInfo(wire_spec.c_type, wire_spec, None), is_byte
+
+
+def _resolve_array(
+    raw_elem: apx_model.DataElement,
+    eff_elem: apx_model.DataElement,
+    ref_dt: apx_model.DataType | None,
+    context_name: str,
+    acc: _TypeBuildAccumulator,
+    *,
+    is_port: bool,
+    owner_record: str | None = None,
+) -> FixedArrayTypeInfo | DynamicArrayTypeInfo:
+    assert eff_elem.array_len is not None and eff_elem.array_len >= 1
+    arr_len = eff_elem.array_len
+    is_dynamic = eff_elem.is_dynamic_array
+    elem_ref_dt = (
+        raw_elem.typeref
+        if raw_elem.type_code == apx_base.TypeCode.TYPE_REF_PTR
+        and raw_elem.is_array
+        and isinstance(raw_elem.typeref, apx_model.DataType)
+        else None
+    )
+    base_name = (
+        ref_dt.name
+        if ref_dt is not None
+        else (f"{_strip_type_suffix(owner_record)}{context_name}" if owner_record is not None else context_name)
+    )
+    elem_type, is_byte_array = _resolve_array_element_type(
+        raw_elem,
+        eff_elem,
+        base_name,
+        acc,
+        elem_ref_dt=elem_ref_dt,
+        owner_record=owner_record,
+    )
+
+    if not is_dynamic:
+        len_macro = (
+            f"{_camel_to_screaming_snake(owner_record)}_{context_name.upper()}_LEN"
+            if owner_record is not None and ref_dt is None
+            else f"{_camel_to_screaming_snake(base_name)}_LEN"
+        )
+        owner = owner_record if owner_record is not None and ref_dt is None else None
+        acc.add_length_macro(LengthMacro(len_macro, arr_len, owner_type=owner))
+        return FixedArrayTypeInfo(
+            elem_type=elem_type,
+            length=arr_len,
+            len_macro=len_macro,
+            is_byte_array=is_byte_array,
+        )
+
+    prefix = length_prefix_spec_for(arr_len)
+    len_macro = (
+        f"{_camel_to_screaming_snake(owner_record)}_{context_name.upper()}_MAX_LEN"
+        if owner_record is not None and ref_dt is None
+        else f"{_camel_to_screaming_snake(base_name)}_MAX_LEN"
+    )
+    use_pointer_style = is_port and is_byte_array and acc.dynamic_byte_array_style == "pointer"
+    if use_pointer_style:
+        acc.add_length_macro(LengthMacro(len_macro, arr_len, owner_type=None, cast_type=prefix.c_type))
+        return DynamicArrayTypeInfo(
+            c_type_name=None,
+            elem_type=elem_type,
+            max_len=arr_len,
+            len_macro=len_macro,
+            length_prefix=prefix,
+            is_byte_array=True,
+            pointer_style=True,
+        )
+
+    c_type_name = ref_dt.name if ref_dt is not None else f"{_strip_type_suffix(base_name)}_t"
+    acc.add_length_macro(LengthMacro(len_macro, arr_len, owner_type=c_type_name))
+    data_field = "data" if is_byte_array else "elements"
+    if acc.impl_model.find(c_type_name) is None:
+        acc.impl_model.create_record_type(
+            c_type_name,
+            [
+                MemberSpec("length", prefix.c_type),
+                MemberSpec(data_field, elem_type.c_type_name, dimensions=arr_len, size_symbols=len_macro),
+            ],
+        )
+    return DynamicArrayTypeInfo(
+        c_type_name=c_type_name,
+        elem_type=elem_type,
+        max_len=arr_len,
+        len_macro=len_macro,
+        length_prefix=prefix,
+        is_byte_array=is_byte_array,
+        pointer_style=False,
+    )
+
+
+def _member_spec_for_field(field_name: str, ft: ResolvedValueType) -> MemberSpec:
+    if isinstance(ft, ScalarTypeInfo):
+        return MemberSpec(field_name, ft.c_type_name)
+    if isinstance(ft, StringTypeInfo):
+        if ft.c_type_name is not None:
+            return MemberSpec(field_name, ft.c_type_name)
+        return MemberSpec(field_name, "char", dimensions=ft.max_len + 1, size_symbols=f"{ft.len_macro} + 1u")
+    if isinstance(ft, FixedArrayTypeInfo):
+        return MemberSpec(field_name, ft.elem_type.c_type_name, dimensions=ft.length, size_symbols=ft.len_macro)
+    if isinstance(ft, DynamicArrayTypeInfo):
+        assert ft.c_type_name is not None
+        return MemberSpec(field_name, ft.c_type_name)
+    return MemberSpec(field_name, ft.c_type_name)
+
+
+def _resolve_record(
+    raw_rec_elem: apx_model.DataElement,
+    eff_rec_elem: apx_model.DataElement,
+    ref_dt: apx_model.DataType | None,
+    context_name: str,
+    acc: _TypeBuildAccumulator,
+) -> RecordTypeInfo:
+    if ref_dt is not None:
+        c_type_name = ref_dt.name
+    elif context_name.endswith(("_t", "_T")):
+        c_type_name = context_name
+    else:
+        c_type_name = f"{context_name}_t"
+
+    cached = acc.resolved_named_types.get(c_type_name)
+    if isinstance(cached, RecordTypeInfo):
+        return cached
+
+    assert raw_rec_elem.elements is not None and eff_rec_elem.elements is not None
+    assert len(raw_rec_elem.elements) == len(eff_rec_elem.elements)
+
+    fields: list[RecordFieldInfo] = []
+    member_specs: list[MemberSpec] = []
+    wire_offset = 0
+    has_dynamic = False
+
+    for raw_child, eff_child in zip(raw_rec_elem.elements, eff_rec_elem.elements):
+        field_name = raw_child.name
+        assert field_name is not None
+        field_type = _resolve_element(
+            raw_child,
+            eff_child,
+            field_name,
+            acc,
+            is_port=False,
+            owner_record=c_type_name,
+        )
+        if isinstance(field_type, StringTypeInfo) and field_type.is_dynamic:
+            has_dynamic = True
+        elif isinstance(field_type, DynamicArrayTypeInfo):
+            has_dynamic = True
+        elif isinstance(field_type, RecordTypeInfo) and field_type.has_dynamic_field:
+            has_dynamic = True
+        fields.append(RecordFieldInfo(name=field_name, field_type=field_type, wire_offset=wire_offset))
+        member_specs.append(_member_spec_for_field(field_name, field_type))
+        wire_offset += field_type.wire_size
+
+    if acc.impl_model.find(c_type_name) is None:
+        acc.impl_model.create_record_type(c_type_name, member_specs)
+
+    rec_info = RecordTypeInfo(
+        c_type_name=c_type_name,
+        struct_tag=_struct_tag_for(c_type_name),
+        fields=tuple(fields),
+        wire_size=wire_offset,
+        has_dynamic_field=has_dynamic,
+    )
+    acc.resolved_named_types[c_type_name] = rec_info
+    acc.add_record_type(rec_info)
+    return rec_info
+
+
+def _resolve_element(
+    raw_elem: apx_model.DataElement,
+    eff_elem: apx_model.DataElement,
+    context_name: str,
+    acc: _TypeBuildAccumulator,
+    *,
+    is_port: bool,
+    owner_record: str | None = None,
+) -> ResolvedValueType:
+    # Handle array-of-named-type (e.g. T["Coord2D_t"][4]) before unwrapping TYPE_REF_PTR.
+    if raw_elem.type_code == apx_base.TypeCode.TYPE_REF_PTR and raw_elem.is_array:
+        return _resolve_array(
+            raw_elem, eff_elem, None, context_name, acc, is_port=is_port, owner_record=owner_record
+        )
+
+    concrete_elem, ref_dt = _unwrap_to_concrete(raw_elem)
+    if ref_dt is not None and not raw_elem.has_limits and ref_dt.name in acc.resolved_named_types:
+        cached = acc.resolved_named_types[ref_dt.name]
+        # Dynamic byte arrays may differ in pointer vs struct style if reused across port/field
+        if not (
+            isinstance(cached, DynamicArrayTypeInfo)
+            and cached.is_byte_array
+            and not is_port
+            and cached.pointer_style
+        ):
+            return cached
+
+    if eff_elem.type_code in (apx_base.TypeCode.CHAR, apx_base.TypeCode.CHAR8):
+        res: ResolvedValueType = _resolve_string(
+            concrete_elem, ref_dt, context_name, acc, is_port=is_port, owner_record=owner_record
+        )
+    elif eff_elem.is_array:
+        res = _resolve_array(
+            concrete_elem, eff_elem, ref_dt, context_name, acc, is_port=is_port, owner_record=owner_record
+        )
+    elif eff_elem.type_code == apx_base.TypeCode.RECORD:
+        res = _resolve_record(concrete_elem, eff_elem, ref_dt, context_name, acc)
+    else:
+        res = _resolve_scalar(
+            raw_elem, eff_elem, ref_dt, context_name, acc, is_port=is_port, owner_record=owner_record
+        )
+
+    if ref_dt is not None and not raw_elem.has_limits:
+        acc.resolved_named_types.setdefault(ref_dt.name, res)
+    return res
+
+
+def _resolve_single_port(
+    port: PortInstance,
+    acc: _TypeBuildAccumulator,
+) -> ResolvedPort:
+    raw_elem = port.model_port.data_element
+    eff_elem = port.model_port.effective_element
+    assert raw_elem is not None and eff_elem is not None
+    value_type = _resolve_element(raw_elem, eff_elem, port.name, acc, is_port=True)
+    return ResolvedPort(port_instance=port, value_type=value_type)
+
+
+def _scan_impl_type_includes(dt: ar_model_elem.DataType) -> tuple[bool, bool]:
+    uses_stdbool = False
+    uses_stdint = False
+    if isinstance(dt, ar_model_elem.ScalarType):
+        native = dt.base_type.native_declaration
+        if native == "bool":
+            uses_stdbool = True
+        elif native != "char":
+            uses_stdint = True
+    elif isinstance(dt, ar_model_elem.ArrayType):
+        leaf = dt.leaf_element.data_type if dt.leaf_element is not None else None
+        if isinstance(leaf, ar_model_elem.ScalarType):
+            b, s = _scan_impl_type_includes(leaf)
+            uses_stdbool |= b
+            uses_stdint |= s
+    elif isinstance(dt, ar_model_elem.RecordType):
+        for el in dt.sub_elements:
+            if el.data_type is not None:
+                b, s = _scan_impl_type_includes(el.data_type)
+                uses_stdbool |= b
+                uses_stdint |= s
+    return uses_stdbool, uses_stdint
 
 
 def _collect_header_includes(
     impl_model: ImplementationModel,
     limit_macros: Sequence[LimitMacros],
     vt_constants: Sequence[ValueTableConstant] = (),
+    length_macros: Sequence[LengthMacro] = (),
 ) -> tuple[bool, bool]:
     uses_stdbool = False
     uses_stdint = False
     for dt in impl_model.get_ordered_implementation_types():
-        if isinstance(dt, ar_model_elem.ScalarType):
-            if dt.base_type.native_declaration == "bool":
-                uses_stdbool = True
-            else:
-                uses_stdint = True
+        b, s = _scan_impl_type_includes(dt)
+        uses_stdbool |= b
+        uses_stdint |= s
     for lim in limit_macros:
         if lim.wire_spec.c_type == "bool":
             uses_stdbool = True
@@ -556,6 +1214,9 @@ def _collect_header_includes(
             uses_stdbool = True
         else:
             uses_stdint = True
+    for lm in length_macros:
+        if lm.cast_type is not None and lm.cast_type != "bool":
+            uses_stdint = True
     return uses_stdbool, uses_stdint
 
 
@@ -563,6 +1224,7 @@ def build_static_node_model(
     node: NodeInput,
     *,
     create_port_types: bool = False,
+    dynamic_byte_array_style: Literal["struct", "pointer"] = "struct",
 ) -> ResolvedStaticNode:
     """Validate and resolve an APX node into a :class:`ResolvedStaticNode` for C code generation.
 
@@ -572,10 +1234,12 @@ def build_static_node_model(
             :class:`~apx.runtime.node_instance.NodeInstance`.
         create_port_types: When ``True``, synthesize ``<PortName>_t`` typedefs
             for ports with inline primitive type signatures. Defaults to ``False``.
+        dynamic_byte_array_style: ``"struct"`` (wrapper struct) or ``"pointer"``
+            (pointer+length / zero-copy) for top-level ``B[N*]`` ports.
 
     Returns:
         A :class:`ResolvedStaticNode` populated with XML-free ``autosar.model``
-        types, range limits, value-table constants, and wire-packing metadata.
+        types, length constants, range limits, value-table constants, and wire metadata.
 
     Raises:
         NotImplementedError: If ``node`` uses features that are not yet supported
@@ -590,23 +1254,27 @@ def build_static_node_model(
         type_limits_by_name={},
         vt_list=[],
         vt_types_seen=set(),
+        length_list=[],
+        length_seen={},
+        resolved_named_types={},
+        record_types=[],
+        record_seen=set(),
+        create_port_types=create_port_types,
+        dynamic_byte_array_style=dynamic_byte_array_style,
     )
 
-    provide_resolved = tuple(
-        _resolve_single_port(p, acc, create_port_types=create_port_types)
-        for p in node_instance.provide_ports
-    )
-    require_resolved = tuple(
-        _resolve_single_port(p, acc, create_port_types=create_port_types)
-        for p in node_instance.require_ports
-    )
+    provide_resolved = tuple(_resolve_single_port(p, acc) for p in node_instance.provide_ports)
+    require_resolved = tuple(_resolve_single_port(p, acc) for p in node_instance.require_ports)
 
-    uses_stdbool, uses_stdint = _collect_header_includes(acc.impl_model, acc.limit_list, acc.vt_list)
+    uses_stdbool, uses_stdint = _collect_header_includes(
+        acc.impl_model, acc.limit_list, acc.vt_list, acc.length_list
+    )
     types_model = ResolvedTypesModel(
         title=f"static node {node_instance.name}",
         impl_model=acc.impl_model,
         limit_macros=tuple(acc.limit_list),
         value_table_constants=tuple(acc.vt_list),
+        length_macros=tuple(acc.length_list),
         uses_stdbool=uses_stdbool,
         uses_stdint=uses_stdint,
     )
@@ -616,28 +1284,90 @@ def build_static_node_model(
         types_model=types_model,
         provide_ports=provide_resolved,
         require_ports=require_resolved,
+        record_types=tuple(acc.record_types),
     )
 
 
-def _merge_scalar_type(merged_model: ImplementationModel, dt: ar_model_elem.DataType) -> None:
-    if not isinstance(dt, ar_model_elem.ScalarType):
-        raise NotImplementedError(f"Type element '{type(dt).__name__}' is not yet supported in py-apx")
-    native_decl = dt.base_type.native_declaration
-    assert native_decl is not None
+def _describe_impl_type(dt: ar_model_elem.DataType) -> tuple[object, ...]:
+    if isinstance(dt, ar_model_elem.ScalarType):
+        return ("scalar", dt.base_type.native_declaration)
+    if isinstance(dt, ar_model_elem.RefType):
+        return ("ref", dt.impl_type.symbol_name if dt.impl_type is not None else dt.symbol_name)
+    if isinstance(dt, ar_model_elem.ArrayType):
+        leaf = dt.leaf_element.data_type if dt.leaf_element is not None else None
+        leaf_desc = _describe_impl_type(leaf) if leaf is not None else ("none",)
+        return ("array", tuple(dt.c_dimensions), leaf_desc)
+    if isinstance(dt, ar_model_elem.RecordType):
+        members = tuple(
+            (el.name, _describe_impl_type(el.data_type) if el.data_type is not None else ("none",))
+            for el in dt.sub_elements
+        )
+        return ("record", members)
+    return (type(dt).__name__,)
+
+
+def _type_name_from_element(dt: ar_model_elem.DataType) -> str:
+    if isinstance(dt, ar_model_elem.ScalarType):
+        assert dt.base_type.native_declaration is not None
+        return dt.base_type.native_declaration
+    if isinstance(dt, ar_model_elem.RefType):
+        return dt.impl_type.symbol_name if dt.impl_type is not None else dt.symbol_name
+    if isinstance(dt, ar_model_elem.ImplementationType):
+        return dt.symbol_name
+    raise TypeError(f"Unsupported autosar.model DataType: {type(dt).__name__}")
+
+
+def _merge_impl_type(merged_model: ImplementationModel, dt: ar_model_elem.ImplementationType) -> None:
     existing = merged_model.find(dt.symbol_name)
-    if existing is None:
+    if existing is not None:
+        if _describe_impl_type(existing) != _describe_impl_type(dt):
+            raise ValueError(
+                f"Conflicting definitions for shared type '{dt.symbol_name}': "
+                f"{_describe_impl_type(existing)} vs {_describe_impl_type(dt)}"
+            )
+        return
+
+    if isinstance(dt, ar_model_elem.ScalarType):
+        native_decl = dt.base_type.native_declaration
+        assert native_decl is not None
         merged_model.create_scalar_type(dt.symbol_name, native_decl)
         return
-    if not isinstance(existing, ar_model_elem.ScalarType) or existing.base_type.native_declaration != native_decl:
-        existing_decl = (
-            existing.base_type.native_declaration
-            if isinstance(existing, ar_model_elem.ScalarType)
-            else type(existing).__name__
+
+    if isinstance(dt, ar_model_elem.ArrayType):
+        leaf = dt.leaf_element.data_type if dt.leaf_element is not None else None
+        assert leaf is not None
+        elem_type_name = _type_name_from_element(leaf)
+        c_dims = dt.c_dimensions
+        dims = list(dt.dimensions)
+        size_syms: list[str | None] | None = (
+            [str(d) if isinstance(d, str) else None for d in c_dims] if c_dims else None
         )
-        raise ValueError(
-            f"Conflicting definitions for shared type '{dt.symbol_name}': "
-            f"'{existing_decl}' vs '{native_decl}'"
-        )
+        merged_model.create_array_type(dt.symbol_name, elem_type_name, dims, size_symbols=size_syms)
+        return
+
+    if isinstance(dt, ar_model_elem.RecordType):
+        specs: list[MemberSpec] = []
+        for el in dt.sub_elements:
+            assert el.name is not None
+            sub_dt = el.data_type
+            assert sub_dt is not None
+            if isinstance(sub_dt, ar_model_elem.ArrayType):
+                leaf = sub_dt.leaf_element.data_type if sub_dt.leaf_element is not None else None
+                assert leaf is not None
+                elem_name = _type_name_from_element(leaf)
+                c_dims = sub_dt.c_dimensions
+                size_syms_m: list[str | None] | None = (
+                    [str(d) if isinstance(d, str) else None for d in c_dims] if c_dims else None
+                )
+                specs.append(
+                    MemberSpec(el.name, elem_name, dimensions=list(sub_dt.dimensions), size_symbols=size_syms_m)
+                )
+            else:
+                specs.append(MemberSpec(el.name, _type_name_from_element(sub_dt)))
+        merged_model.create_record_type(dt.symbol_name, specs)
+        return
+
+    raise NotImplementedError(f"Type element '{type(dt).__name__}' is not yet supported in py-apx")
 
 
 def _merge_limit_macro(
@@ -679,50 +1409,80 @@ def _merge_vt_constant(
         )
 
 
+def _merge_length_macro(
+    lm: LengthMacro,
+    merged_lengths: list[LengthMacro],
+    seen_lengths: dict[str, LengthMacro],
+) -> None:
+    existing = seen_lengths.get(lm.macro_name)
+    if existing is None:
+        seen_lengths[lm.macro_name] = lm
+        merged_lengths.append(lm)
+        return
+    if existing.value != lm.value or existing.cast_type != lm.cast_type:
+        raise ValueError(
+            f"Conflicting definitions for shared length macro '{lm.macro_name}': "
+            f"{existing.value} vs {lm.value}"
+        )
+
+
 def build_shared_types_model(
     nodes: Sequence[ResolvedStaticNode | NodeInput],
     *,
     title: str = "shared static APX nodes",
     create_port_types: bool = False,
+    dynamic_byte_array_style: Literal["struct", "pointer"] = "struct",
 ) -> ResolvedTypesModel:
-    """Merge and deduplicate C types, range limits, and value-table constants across multiple APX nodes.
+    """Merge and deduplicate C types, length constants, range limits, and value tables across nodes.
 
     Args:
         nodes: Sequence of resolved or raw APX nodes sharing a common ``*_Types.h`` header.
         title: Human-readable target description used in the header ``\\brief`` line.
         create_port_types: Forwarded to :func:`build_static_node_model` for raw node inputs.
+        dynamic_byte_array_style: Forwarded to :func:`build_static_node_model` for raw node inputs.
 
     Returns:
-        A merged :class:`ResolvedTypesModel` preserving first-seen declaration order.
+        A merged :class:`ResolvedTypesModel` preserving dependency order.
 
     Raises:
-        ValueError: If two nodes define the same type, limit, or value-table macro incompatibly.
+        ValueError: If two nodes define the same type, length, limit, or value-table macro incompatibly.
     """
     merged_model = ImplementationModel.standalone(base_types="c99")
     merged_limits: list[LimitMacros] = []
     seen_limits: dict[tuple[str, str], LimitMacros] = {}
     merged_vt: list[ValueTableConstant] = []
     seen_vt: dict[str, ValueTableConstant] = {}
+    merged_lengths: list[LengthMacro] = []
+    seen_lengths: dict[str, LengthMacro] = {}
 
     for item in nodes:
         resolved = (
             item
             if isinstance(item, ResolvedStaticNode)
-            else build_static_node_model(item, create_port_types=create_port_types)
+            else build_static_node_model(
+                item,
+                create_port_types=create_port_types,
+                dynamic_byte_array_style=dynamic_byte_array_style,
+            )
         )
         for dt in resolved.impl_model.get_ordered_implementation_types():
-            _merge_scalar_type(merged_model, dt)
+            _merge_impl_type(merged_model, dt)
         for lim in resolved.limit_macros:
             _merge_limit_macro(lim, merged_limits, seen_limits)
         for vt in resolved.value_table_constants:
             _merge_vt_constant(vt, merged_vt, seen_vt)
+        for lm in resolved.length_macros:
+            _merge_length_macro(lm, merged_lengths, seen_lengths)
 
-    uses_stdbool, uses_stdint = _collect_header_includes(merged_model, merged_limits, merged_vt)
+    uses_stdbool, uses_stdint = _collect_header_includes(
+        merged_model, merged_limits, merged_vt, merged_lengths
+    )
     return ResolvedTypesModel(
         title=title,
         impl_model=merged_model,
         limit_macros=tuple(merged_limits),
         value_table_constants=tuple(merged_vt),
+        length_macros=tuple(merged_lengths),
         uses_stdbool=uses_stdbool,
         uses_stdint=uses_stdint,
     )
