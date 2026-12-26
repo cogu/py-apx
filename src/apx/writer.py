@@ -235,32 +235,72 @@ class Writer:
         for port in node.require_ports:
             self._write_require_port(port)
 
-    def _write_data_type(self, data_type: apx_model.DataType) -> None:
+    def format_data_type(
+        self,
+        data_type: apx_model.DataType,
+        node: apx_model.Node | None = None,
+    ) -> str:
+        """Format a single data type declaration line (``T"..."``).
+
+        Args:
+            data_type: Data type to format.
+            node: Optional owning node used to resolve index-based type
+                references.
+
+        Returns:
+            Serialized ``T"..."`` declaration line without a trailing newline.
+        """
+        if node is not None:
+            self.node = node
         sig_str = self._write_data_signature(data_type.dsg)
         line = f'T"{data_type.name}"{sig_str}'
         if data_type.has_attributes and data_type.attributes is not None:
             attr_str = self._write_type_attributes(data_type.attributes)
             if attr_str:
                 line += f':{attr_str}'
-        self._add_line(line)
+        return line
+
+    def format_port(
+        self,
+        port: apx_model.Port,
+        node: apx_model.Node | None = None,
+        *,
+        mirror: bool = False,
+    ) -> str:
+        """Format a single provide or require port declaration line.
+
+        Args:
+            port: Provide or require port to format.
+            node: Optional owning node used to resolve index-based type
+                references.
+            mirror: If ``True``, invert the port direction (``P`` <-> ``R``).
+
+        Returns:
+            Serialized ``P"..."`` or ``R"..."`` declaration line without a
+            trailing newline.
+        """
+        if node is not None:
+            self.node = node
+        is_provide = port.port_type == apx_base.PortType.PROVIDE
+        if mirror:
+            is_provide = not is_provide
+        prefix = 'P' if is_provide else 'R'
+        sig_str = self._write_data_signature(port.dsg)
+        line = f'{prefix}"{port.name}"{sig_str}'
+        if port.has_attributes and port.attributes is not None:
+            attr_str = self._write_port_attributes(port.attributes)
+            if attr_str:
+                line += f':{attr_str}'
+        return line
+
+    def _write_data_type(self, data_type: apx_model.DataType) -> None:
+        self._add_line(self.format_data_type(data_type))
 
     def _write_provide_port(self, port: apx_model.ProvidePort) -> None:
-        sig_str = self._write_data_signature(port.dsg)
-        line = f'P"{port.name}"{sig_str}'
-        if port.has_attributes and port.attributes is not None:
-            attr_str = self._write_port_attributes(port.attributes)
-            if attr_str:
-                line += f':{attr_str}'
-        self._add_line(line)
+        self._add_line(self.format_port(port))
 
     def _write_require_port(self, port: apx_model.RequirePort) -> None:
-        sig_str = self._write_data_signature(port.dsg)
-        line = f'R"{port.name}"{sig_str}'
-        if port.has_attributes and port.attributes is not None:
-            attr_str = self._write_port_attributes(port.attributes)
-            if attr_str:
-                line += f':{attr_str}'
-        self._add_line(line)
+        self._add_line(self.format_port(port))
 
     def _write_data_signature(self, dsg: apx_model.DataSignature) -> str:
         if dsg.element is None:

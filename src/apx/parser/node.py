@@ -147,6 +147,7 @@ class NodeParser:
         *,
         auto_upgrade: bool = False,
         warn_stream: TextIO | None = None,
+        sort: bool = True,
     ) -> apx_model.Node:
         """Parse an APX IDL document from a string into a finalized node.
 
@@ -167,6 +168,8 @@ class NodeParser:
             warn_stream: Optional text stream where the APX/1.2 migration
                 notice is written when ``auto_upgrade=False``. Defaults to
                 ``sys.stderr``.
+            sort: Whether to sort data types, require ports, and provide ports
+                alphabetically by name during finalization. Defaults to ``True``.
 
         Returns:
             A finalized :class:`apx.model.Node`.
@@ -194,7 +197,7 @@ class NodeParser:
                 raise VersionError(report.format_message())
             self.state.minor_version = 3
 
-        self.result = node.finalize()
+        self.result = node.finalize(sort=sort)
         if self.result != apx_base.Result.NO_ERROR:
             err_line = node.last_error_line or self.state.line_number
             raise ParseError(
@@ -203,13 +206,15 @@ class NodeParser:
             )
         return node
 
-    def from_base_node(self, base_node: apx_base.Node) -> apx_model.Node:
+    def from_base_node(self, base_node: apx_base.Node, *, sort: bool = True) -> apx_model.Node:
         """Convert and finalize a builder :class:`~apx.base.Node` into a model node.
 
         Args:
             base_node: High-level :class:`~apx.base.Node` constructed with
                 :class:`~apx.base.DataType`, :class:`~apx.base.RequirePort`, and
                 :class:`~apx.base.ProvidePort`.
+            sort: Whether to sort data types, require ports, and provide ports
+                alphabetically by name during finalization. Defaults to ``True``.
 
         Returns:
             A finalized :class:`~apx.model.Node`.
@@ -266,7 +271,7 @@ class NodeParser:
                 )
 
         # 4. Finalize
-        self.result = self.state.node.finalize()
+        self.result = self.state.node.finalize(sort=sort)
         if self.result != apx_base.Result.NO_ERROR:
             raise ParseError(
                 f"Error finalizing node '{base_node.name}': {self.result.name}"

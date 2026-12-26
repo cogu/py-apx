@@ -17,6 +17,7 @@ from apx import model
 from apx import parser
 from apx import remotefile
 from apx import runtime
+from apx import transform
 from apx import transport
 from apx import vm
 from apx.client import Client
@@ -28,6 +29,7 @@ from apx.generator import (
     NodeGenerator,
     TypeHeaderGenerator,
 )
+from apx.transform import join_nodes, mirror_node, split_node
 from apx.writer import Writer
 
 __all__ = [
@@ -44,6 +46,9 @@ __all__ = [
     "DataType",
     "TypeHeaderGenerator",
     "Writer",
+    "join_nodes",
+    "mirror_node",
+    "split_node",
     "ParseError",
     "DuplicateElement",
     "DataTypeAlreadyExists",
@@ -58,6 +63,7 @@ __all__ = [
     "numheader",
     "remotefile",
     "runtime",
+    "transform",
     "transport",
     "vm",
 ]
