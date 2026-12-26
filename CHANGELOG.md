@@ -28,6 +28,12 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
   `util/apx_size.py`), retiring the redundant single-task scripts (`util/apx_compact.py`, `util/apx_join.py`,
   `util/apx_mirror.py`, `util/apx_normalize.py`, `util/apx_upgrade.py`), and updated `util/README.md`.
 
+### Fixed
+
+* `Writer.write_file()` now writes a trailing LF newline, matching `upgrade_v12_file()`, `NodeInstance`,
+  `apx-transform`, and `c-apx` `.apx` files so normalizing files written by `Writer.write_file()` is
+  byte-for-byte idempotent.
+
 ## [v0.5.4] - 2026-12-26
 
 Adds ROM-optimized definition packaging (zlib pre-compression, SHA-256 digests, and optional build-time ECDSA

@@ -292,7 +292,7 @@ class TestWriterFile(unittest.TestCase):
             writer.write_file(node, temp_path)
             with open(temp_path, 'r', encoding='utf-8') as f:
                 content = f.read()
-            self.assertEqual(content, expected_str)
+            self.assertEqual(content, expected_str + '\n')
         finally:
             if os.path.exists(temp_path):
                 os.remove(temp_path)

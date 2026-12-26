@@ -176,6 +176,8 @@ class Writer:
         self._open(file_path)
         try:
             self._write_apx_node(model_node)
+            assert self.fh is not None
+            self.fh.write('\n')
         finally:
             self._close()
 
