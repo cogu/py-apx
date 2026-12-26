@@ -5,6 +5,12 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 
 ## [Unreleased]
 
+## [v0.5.4] - 2026-12-26
+
+Adds ROM-optimized definition packaging (zlib pre-compression, SHA-256 digests, and optional build-time ECDSA
+P-256 signing), node-wide `PortConnectionCount` query APIs, the `apx-gen` CLI and CMake integration guide, and
+VM support for dynamic arrays of records (`RECORD[N*]`).
+
 ### Added
 
 * **ROM Definition Packaging & Build-Time ECDSA P-256 Signing (`apx.generator.packaging`)**:
