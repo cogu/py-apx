@@ -1,6 +1,7 @@
 """Unit and C compilation tests for apx.generator."""
 # pylint: disable=missing-class-docstring, missing-function-docstring
 import hashlib
+import importlib.util
 from pathlib import Path
 import re
 import shutil
@@ -24,6 +25,7 @@ from apx.generator import (
 _TESTS_DIR = Path(__file__).resolve().parent
 _C_STUBS_INCLUDE = _TESTS_DIR / "c_stubs"
 _CC_BIN = shutil.which("cc")
+_HAS_CRYPTOGRAPHY = importlib.util.find_spec("cryptography") is not None
 
 _STATIC_RUNTIME_STUB_C = """\
 #include "apx/static_node.h"
@@ -664,6 +666,7 @@ class TestNodeGeneratorLayoutAndRendering(unittest.TestCase):
         self.assertIn("ApxNode_GetProvidePortConnectionCount_CntNode", both["ApxNode_CntNode.h"])
         self.assertIn("ApxNode_IsConnected_CntNode_Tx", both["ApxNode_CntNode.h"])
 
+    @unittest.skipUnless(_HAS_CRYPTOGRAPHY, "optional 'cryptography' dependency not installed")
     def test_compressed_sha256_and_ecdsa_p256_signed_definition_packaging(self) -> None:
         from cryptography.hazmat.primitives import serialization  # pylint: disable=import-outside-toplevel
         from cryptography.hazmat.primitives.asymmetric import ec  # pylint: disable=import-outside-toplevel
@@ -1744,6 +1747,7 @@ int main(void)
                 dyn_dir / "include", dyn_dir / "src" / "ApxNode_DynBytes.c", out_dir / "dynbytes.o"
             )
 
+    @unittest.skipUnless(_HAS_CRYPTOGRAPHY, "optional 'cryptography' dependency not installed")
     def test_compressed_and_signed_node_compiles_and_executes(self) -> None:
         assert _CC_BIN is not None
         from cryptography.hazmat.primitives import serialization  # pylint: disable=import-outside-toplevel

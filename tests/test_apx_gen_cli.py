@@ -1,16 +1,16 @@
 """Unit tests for the apx-gen CLI (apx.generator.cli)."""
 # pylint: disable=missing-class-docstring, missing-function-docstring
 import contextlib
+import importlib.util
 import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
 
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-
 from apx.generator.cli import main as cli_main
+
+_HAS_CRYPTOGRAPHY = importlib.util.find_spec("cryptography") is not None
 
 
 class TestApxGenCli(unittest.TestCase):
@@ -22,7 +22,11 @@ class TestApxGenCli(unittest.TestCase):
             rc = cli_main(argv)
         return rc, stdout.getvalue(), stderr.getvalue()
 
+    @unittest.skipUnless(_HAS_CRYPTOGRAPHY, "optional 'cryptography' dependency not installed")
     def test_single_node_all_callbacks_compress_and_sign(self) -> None:
+        from cryptography.hazmat.primitives import serialization  # pylint: disable=import-outside-toplevel
+        from cryptography.hazmat.primitives.asymmetric import ec  # pylint: disable=import-outside-toplevel
+
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             apx_path = root / "SimpleClient.apx"
