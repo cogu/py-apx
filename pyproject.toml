@@ -43,6 +43,9 @@ version = {attr = "apx._version.__version__"}
 testpaths = ["tests"]
 addopts = ["-p", "no:anyio"]
 
+[project.scripts]
+apx-gen = "apx.generator.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/cogu/py-apx"
 Issues = "https://github.com/cogu/py-apx/issues"
