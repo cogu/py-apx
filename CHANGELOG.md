@@ -5,6 +5,14 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 
 ## [Unreleased]
 
+## [v0.5.3] - 2026-12-26
+
+Completes static C code generation (`apx.generator`) for the full APX IDL v1.3 composite type matrix—fixed and
+dynamic Latin-1/UTF-8 strings, fixed and dynamic byte/scalar/record arrays (1-, 2-, and 4-byte length prefixes,
+wrapper-struct and zero-copy pointer+length styles, configurable stack vs. heap scratch buffers), and records /
+nested structs with deterministic `padded_next` field offsets—achieving parity with `RefProvider`, `RefConsumer`,
+and `DynBytes` in `c-apx`.
+
 ### Added
 
 * **Composite Static C Node Code Generation (`apx.generator`)**:
