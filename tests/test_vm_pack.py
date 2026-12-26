@@ -275,6 +275,28 @@ class TestVMPackDynamicArray(unittest.TestCase):
         self.assertEqual(buf[0], 2)
         self.assertEqual(buf[1:3], bytearray(b"Hi"))
 
+    def test_pack_bounded_fixed_and_dynamic_scalar_arrays(self):
+        fixed_prog = compile_port('APX/1.3\nN"TestNode"\nP"WheelSpeeds"S(0,5000)[4]:={0,0,0,0}\n')
+        vm = VirtualMachine()
+        self.assertEqual(vm.select_program(fixed_prog), apx_base.NO_ERROR)
+        buf = bytearray(8)
+        self.assertEqual(vm.set_write_buffer(buf), apx_base.NO_ERROR)
+        self.assertEqual(vm.pack_value([0, 1000, 2500, 5000]), apx_base.NO_ERROR)
+        self.assertEqual(vm.set_write_buffer(buf), apx_base.NO_ERROR)
+        self.assertEqual(vm.pack_value([0, 5001, 0, 0]), apx_base.VALUE_RANGE_ERROR)
+
+        dyn_prog = compile_port('APX/1.3\nN"TestNode"\nP"Samples"s(-500,500)[6*]:={}\n')
+        self.assertEqual(vm.select_program(dyn_prog), apx_base.NO_ERROR)
+        dyn_buf = bytearray(1 + 12)
+        self.assertEqual(vm.set_write_buffer(dyn_buf), apx_base.NO_ERROR)
+        self.assertEqual(vm.pack_value([]), apx_base.NO_ERROR)
+        self.assertEqual(dyn_buf[0], 0)
+        self.assertEqual(vm.set_write_buffer(dyn_buf), apx_base.NO_ERROR)
+        self.assertEqual(vm.pack_value([-500, 0, 500]), apx_base.NO_ERROR)
+        self.assertEqual(dyn_buf[0], 3)
+        self.assertEqual(vm.set_write_buffer(dyn_buf), apx_base.NO_ERROR)
+        self.assertEqual(vm.pack_value([10, -501]), apx_base.VALUE_RANGE_ERROR)
+
 
 class TestVMPackRecord(unittest.TestCase):
 

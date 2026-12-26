@@ -172,7 +172,7 @@ class DeserializerState:
         Checks if current value is in within the upper and lower limit
         Formula: lower_limit <= self.value <= upper_limit
         """
-        if self.array_len == 0:
+        if self.array_len == 0 and self.dynamic_size_type is None:
             result = self._check_value_in_range_internal(self.value, lower_limit, upper_limit)
             if result != apx_base.Result.NO_ERROR:
                 return result

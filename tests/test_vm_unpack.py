@@ -267,6 +267,24 @@ class TestVMUnpackDynamicArray(unittest.TestCase):
         self.assertEqual(vm.bytes_read(), 3)
         self.assertEqual(vm.value(), "Hi")
 
+    def test_unpack_bounded_empty_and_populated_dynamic_scalar_array(self):
+        program = compile_port('APX/1.3\nN"TestNode"\nR"Samples"s(-500,500)[6*]\n')
+        vm = VirtualMachine()
+        self.assertEqual(vm.select_program(program), apx_base.NO_ERROR)
+
+        self.assertEqual(vm.set_read_buffer(bytes(13)), apx_base.NO_ERROR)
+        self.assertEqual(vm.unpack_value(), apx_base.NO_ERROR)
+        self.assertEqual(vm.value(), [])
+
+        raw_ok = bytes([2, 0x0C, 0xFE, 0xF4, 0x01]) + bytes(8)  # [-500, 500]
+        self.assertEqual(vm.set_read_buffer(raw_ok), apx_base.NO_ERROR)
+        self.assertEqual(vm.unpack_value(), apx_base.NO_ERROR)
+        self.assertEqual(vm.value(), [-500, 500])
+
+        raw_oob = bytes([1, 0xF5, 0x01]) + bytes(10)  # [501]
+        self.assertEqual(vm.set_read_buffer(raw_oob), apx_base.NO_ERROR)
+        self.assertEqual(vm.unpack_value(), apx_base.VALUE_RANGE_ERROR)
+
 
 class TestVMUnpackRecord(unittest.TestCase):
 

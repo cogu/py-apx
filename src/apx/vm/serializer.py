@@ -212,6 +212,13 @@ class SerializerState:
         Checks if current value is in within the upper and lower limit
         Formula: lower_limit <= self.value <= upper_limit
         """
+        if isinstance(self.value, list):
+            for child in self.value:
+                if not isinstance(child, int):
+                    return apx_base.Result.VALUE_TYPE_ERROR
+                if child < lower_limit or child > upper_limit:
+                    return apx_base.Result.VALUE_RANGE_ERROR
+            return apx_base.Result.NO_ERROR
         if isinstance(self.value, int):
             if self.value < lower_limit or self.value > upper_limit:
                 return apx_base.Result.VALUE_RANGE_ERROR
