@@ -41,23 +41,8 @@ void ApxNode_Detach_DynBytes(void);
 struct apx_node_instance_tag *ApxNode_GetNodeInstance_DynBytes(void);
 bool ApxNode_IsConnected_DynBytes(void);
 
-bool ApxNode_IsConnected_DynBytes_LargeRsp(void);
-apx_port_count_t ApxNode_GetConnectionCount_DynBytes_LargeRsp(void);
-
-bool ApxNode_IsConnected_DynBytes_SmallRsp(void);
-apx_port_count_t ApxNode_GetConnectionCount_DynBytes_SmallRsp(void);
-
-bool ApxNode_IsConnected_DynBytes_UdsRsp(void);
-apx_port_count_t ApxNode_GetConnectionCount_DynBytes_UdsRsp(void);
-
-bool ApxNode_IsConnected_DynBytes_LargeRqst(void);
-apx_port_count_t ApxNode_GetConnectionCount_DynBytes_LargeRqst(void);
-
-bool ApxNode_IsConnected_DynBytes_SmallRqst(void);
-apx_port_count_t ApxNode_GetConnectionCount_DynBytes_SmallRqst(void);
-
-bool ApxNode_IsConnected_DynBytes_UdsRqst(void);
-apx_port_count_t ApxNode_GetConnectionCount_DynBytes_UdsRqst(void);
+apx_port_count_t ApxNode_GetProvidePortConnectionCount_DynBytes(apx_port_id_t port_id);
+apx_port_count_t ApxNode_GetRequirePortConnectionCount_DynBytes(apx_port_id_t port_id);
 
 apx_error_t ApxNode_Write_DynBytes_LargeRsp(uint8_t const *data, uint32_t length);
 apx_error_t ApxNode_Write_DynBytes_SmallRsp(uint8_t const *data, uint8_t length);

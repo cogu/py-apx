@@ -29,6 +29,9 @@ _SHARED_TYPES = [
     ("DiagEvent_t", '{"Code"S(0,9999)"Label"A[8*]"Severity"C(0,3)"Active"b}', None),
     ("Coord2D_t", '{"X"s(-1000,1000)"Y"s(-1000,1000)}', None),
     ("VehiclePosition_t", '{"Coord"T["Coord2D_t"]"Heading"S(0,3599)}', None),
+    ("SensorFrame_t", '{"Header"B[4]"Readings"s(-500,500)[3]"Payload"T["PayloadBlob_t"]"Seq"C}', None),
+    ("WaypointList_t", 'T["Coord2D_t"][4]', None),
+    ("DiagLog_t", 'T["DiagEvent_t"][4*]', None),
 ]
 
 _SIGNAL_PORTS = [
@@ -52,6 +55,9 @@ _SIGNAL_PORTS = [
     ("SampleHistory", 'T["SampleHistory_t"]', "={}"),
     ("DiagEvent", 'T["DiagEvent_t"]', '={0,"",0,0}'),
     ("VehiclePosition", 'T["VehiclePosition_t"]', "={{0,0},0}"),
+    ("SensorFrame", 'T["SensorFrame_t"]', None),
+    ("Waypoints", 'T["WaypointList_t"]', "={{0,0},{0,0},{0,0},{0,0}}"),
+    ("DiagLog", 'T["DiagLog_t"]', "={}"),
 ]
 
 _POLLED_CONSUMER_PORTS = {"OdometerKm", "CanFrameIdBytes"}
@@ -97,6 +103,9 @@ def main() -> None:
         include_dir=inc_dir,
         src_dir=src_dir,
         types_header_name="RefNodes_Types.h",
+        connection_count_api="both",
+        compress_definition=True,
+        embed_definition_sha256=True,
         callbacks=apx.CallbackConfig(
             require_ports=True,
             provide_count="*",
@@ -111,6 +120,8 @@ def main() -> None:
         include_dir=inc_dir,
         src_dir=src_dir,
         types_header_name="RefNodes_Types.h",
+        connection_count_api="both",
+        embed_definition_sha256=True,
         callbacks=apx.CallbackConfig(
             require_ports=cons_cbk_ports,
             provide_count=True,

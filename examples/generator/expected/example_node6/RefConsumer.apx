@@ -5,6 +5,7 @@ T"CanFrameIdBytes_t"B[4]
 T"ControlByte_t"B
 T"Coord2D_t"{"X"s(-1000,1000)"Y"s(-1000,1000)}
 T"DiagEvent_t"{"Code"S(0,9999)"Label"A[8*]"Severity"C(0,3)"Active"b}
+T"DiagLog_t"T["DiagEvent_t"][4*]
 T"DriverTag_t"a[10*]
 T"EnergyDelta_t"q(-5000000000,5000000000)
 T"EngineRpm_t"S(0,20000)
@@ -13,6 +14,7 @@ T"GearMode_t"C(0,3):VT("Park", "Reverse", "Neutral", "Drive")
 T"OdometerKm_t"L(0,1000000)
 T"PayloadBlob_t"B[8*]
 T"SampleHistory_t"s(-500,500)[6*]
+T"SensorFrame_t"{"Header"B[4]"Readings"s(-500,500)[3]"Payload"T["PayloadBlob_t"]"Seq"C}
 T"StationName_t"A[12]
 T"StatusText_t"A[16*]
 T"SteeringAngle_t"s(-1000,1000)
@@ -20,12 +22,14 @@ T"TimestampNs_t"Q
 T"TorqueNm_t"l(-100000,100000)
 T"VehiclePosition_t"{"Coord"T["Coord2D_t"]"Heading"S(0,3599)}
 T"VinPrefix_t"a[8]
+T"WaypointList_t"T["Coord2D_t"][4]
 T"WheelSpeeds_t"S(0,5000)[4]
 P"ConsumerAck"L:=0
 R"AmbientTemp"T["AmbientTemp_t"]:=20
 R"CanFrameIdBytes"T["CanFrameIdBytes_t"]
 R"ControlByte"T["ControlByte_t"]
 R"DiagEvent"T["DiagEvent_t"]:={0, "", 0, 0}
+R"DiagLog"T["DiagLog_t"]:={}
 R"DriverTag"T["DriverTag_t"]:=""
 R"EnergyDelta"T["EnergyDelta_t"]:=0
 R"EngineRpm"T["EngineRpm_t"]:=800
@@ -34,6 +38,7 @@ R"GearMode"T["GearMode_t"]:=0
 R"OdometerKm"T["OdometerKm_t"]:=0
 R"PayloadBlob"T["PayloadBlob_t"]:={}
 R"SampleHistory"T["SampleHistory_t"]:={}
+R"SensorFrame"T["SensorFrame_t"]
 R"StationName"T["StationName_t"]:="Idle"
 R"StatusText"T["StatusText_t"]:=""
 R"SteeringAngle"T["SteeringAngle_t"]:=0
@@ -41,4 +46,5 @@ R"TimestampNs"T["TimestampNs_t"]:=0
 R"TorqueNm"T["TorqueNm_t"]:=0
 R"VehiclePosition"T["VehiclePosition_t"]:={{0, 0}, 0}
 R"VinPrefix"T["VinPrefix_t"]:="YV100000"
+R"Waypoints"T["WaypointList_t"]:={{0, 0}, {0, 0}, {0, 0}, {0, 0}}
 R"WheelSpeeds"T["WheelSpeeds_t"]:={0, 0, 0, 0}

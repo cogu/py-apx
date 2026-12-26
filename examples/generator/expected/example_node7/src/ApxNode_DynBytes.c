@@ -137,64 +137,14 @@ bool ApxNode_IsConnected_DynBytes(void)
   return apx_static_node_is_connected(m_node);
 }
 
-bool ApxNode_IsConnected_DynBytes_LargeRsp(void)
+apx_port_count_t ApxNode_GetProvidePortConnectionCount_DynBytes(apx_port_id_t port_id)
 {
-  return ApxNode_GetConnectionCount_DynBytes_LargeRsp() > 0u;
+  return apx_static_node_get_provide_port_connection_count(m_node, port_id);
 }
 
-apx_port_count_t ApxNode_GetConnectionCount_DynBytes_LargeRsp(void)
+apx_port_count_t ApxNode_GetRequirePortConnectionCount_DynBytes(apx_port_id_t port_id)
 {
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_DYNBYTES_PROVIDE_PORT_LARGERSP);
-}
-
-bool ApxNode_IsConnected_DynBytes_SmallRsp(void)
-{
-  return ApxNode_GetConnectionCount_DynBytes_SmallRsp() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_DynBytes_SmallRsp(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_DYNBYTES_PROVIDE_PORT_SMALLRSP);
-}
-
-bool ApxNode_IsConnected_DynBytes_UdsRsp(void)
-{
-  return ApxNode_GetConnectionCount_DynBytes_UdsRsp() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_DynBytes_UdsRsp(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_DYNBYTES_PROVIDE_PORT_UDSRSP);
-}
-
-bool ApxNode_IsConnected_DynBytes_LargeRqst(void)
-{
-  return ApxNode_GetConnectionCount_DynBytes_LargeRqst() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_DynBytes_LargeRqst(void)
-{
-  return apx_static_node_get_require_port_connection_count(m_node, APX_DYNBYTES_REQUIRE_PORT_LARGERQST);
-}
-
-bool ApxNode_IsConnected_DynBytes_SmallRqst(void)
-{
-  return ApxNode_GetConnectionCount_DynBytes_SmallRqst() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_DynBytes_SmallRqst(void)
-{
-  return apx_static_node_get_require_port_connection_count(m_node, APX_DYNBYTES_REQUIRE_PORT_SMALLRQST);
-}
-
-bool ApxNode_IsConnected_DynBytes_UdsRqst(void)
-{
-  return ApxNode_GetConnectionCount_DynBytes_UdsRqst() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_DynBytes_UdsRqst(void)
-{
-  return apx_static_node_get_require_port_connection_count(m_node, APX_DYNBYTES_REQUIRE_PORT_UDSRQST);
+  return apx_static_node_get_require_port_connection_count(m_node, port_id);
 }
 
 apx_error_t ApxNode_Write_DynBytes_LargeRsp(uint8_t const *data, uint32_t length)

@@ -19,9 +19,11 @@ src/apx/
 ├── generator/               # Static C APX node generator (autosar.model + cfile)
 │   ├── __init__.py
 │   ├── callback_generator.py
+│   ├── cli.py               # apx-gen CLI entry point
 │   ├── codec_generator.py
 │   ├── config.py
 │   ├── node_generator.py
+│   ├── packaging.py         # zlib pre-compression, SHA-256, ECDSA P-256 signing
 │   ├── type_generator.py
 │   └── type_model.py
 │

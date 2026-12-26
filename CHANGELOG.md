@@ -5,6 +5,33 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 
 ## [Unreleased]
 
+### Added
+
+* **ROM Definition Packaging & Build-Time ECDSA P-256 Signing (`apx.generator.packaging`)**:
+  * Added `compress_definition()`, `compute_definition_sha256()`, `sign_definition_ecdsa_p256()`,
+    `verify_definition_ecdsa_p256()`, `package_definition()`, and `PackagedDefinition`, plus `GeneratorConfig`
+    options `compress_definition`, `embed_definition_sha256`, `sign_key_path`, `sign_key_pem`, and
+    `sign_key_password`.
+  * Emits zlib-compressed `m_compressed_definition` (with `definition_data = NULL`), 32-byte SHA-256 digests, and
+    raw 64-byte `(r || s)` `RMF_SIGNATURE_TYPE_ECDSA_P256` signatures into `apx_static_node_desc_t`.
+  * Added optional `[project.optional-dependencies] crypto = ["cryptography"]` extra in `pyproject.toml`.
+* **Node-Wide Port Connection-Count Query API**:
+  * Added `GeneratorConfig.connection_count_api` (`"per_port"` | `"node_wide"` | `"both"`) to emit
+    `ApxNode_GetProvidePortConnectionCount_<Name>(apx_port_id_t)` and
+    `ApxNode_GetRequirePortConnectionCount_<Name>(apx_port_id_t)` helpers.
+* **CLI Generator (`apx-gen`) & Documentation**:
+  * Added `apx.generator.cli` (`apx-gen` console script in `pyproject.toml` and `util/apx_gen.py` wrapper)
+    supporting single- and multi-node `.apx` generation, shared `*_Types.h`, single-node and per-node JSON
+    `--callbacks` configs, `--compress`, `--sha256`, `--sign-key`, `--connection-count-api`, and `--no-version`.
+  * Added Sphinx Static C Node Generator user guide and CMake integration documentation (`docs/generator.rst`) and
+    expanded `examples/generator/example_node6.py` with `SensorFrame`, `Waypoints`, `DiagLog`, pre-compression,
+    SHA-256 digests, and node-wide connection-count APIs matching `c-apx` `reference_nodes`.
+
+### Fixed
+
+* Mirrored `c-apx` `908510e` into `apx.vm` (`serializer.py`, `deserializer.py`, `machine.py`) to support packing
+  and unpacking dynamic arrays of records (`RECORD[N*]`) and empty dynamic arrays cleanly.
+
 ## [v0.5.3] - 2026-12-26
 
 Completes static C code generation (`apx.generator`) for the full APX IDL v1.3 composite type matrix—fixed and

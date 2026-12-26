@@ -13,7 +13,8 @@ Getting Started
 ---------------
 
 Start with :doc:`node` to learn how to create APX nodes, data types, and ports
-programmatically.
+programmatically, or see :doc:`generator` to generate static C99 APX nodes and
+integrate ``apx-gen`` into CMake builds.
 
 Project Links
 -------------
@@ -26,5 +27,6 @@ Project Links
    :maxdepth: 2
 
    node
+   generator
    api/index
 

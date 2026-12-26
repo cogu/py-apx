@@ -41,6 +41,7 @@ def main() -> None:
         dynamic_byte_array_style="pointer",
         omit_zero_init_data=True,
         stack_buffer_limit=1024,
+        connection_count_api="node_wide",
         callbacks=apx.CallbackConfig(
             require_ports=True,
             provide_count="*",

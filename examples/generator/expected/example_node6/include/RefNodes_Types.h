@@ -49,6 +49,13 @@ typedef struct DiagEvent_tag
   bool Active;
 } DiagEvent_t;
 
+#define DIAG_LOG_MAX_LEN 4u
+typedef struct DiagLog_tag
+{
+  uint8_t length;
+  DiagEvent_t elements[DIAG_LOG_MAX_LEN];
+} DiagLog_t;
+
 #define DRIVER_TAG_MAX_LEN 10u
 typedef char DriverTag_t[DRIVER_TAG_MAX_LEN + 1u];
 
@@ -92,6 +99,20 @@ typedef struct SampleHistory_tag
   SampleHistoryElem_t elements[SAMPLE_HISTORY_MAX_LEN];
 } SampleHistory_t;
 
+typedef int16_t SensorFrameReadingsElem_t;
+#define SensorFrameReadingsElem_t_LOWER_LIMIT ((SensorFrameReadingsElem_t)-500)
+#define SensorFrameReadingsElem_t_UPPER_LIMIT ((SensorFrameReadingsElem_t)500)
+
+#define SENSOR_FRAME_HEADER_LEN 4u
+#define SENSOR_FRAME_READINGS_LEN 3u
+typedef struct SensorFrame_tag
+{
+  uint8_t Header[SENSOR_FRAME_HEADER_LEN];
+  SensorFrameReadingsElem_t Readings[SENSOR_FRAME_READINGS_LEN];
+  PayloadBlob_t Payload;
+  uint8_t Seq;
+} SensorFrame_t;
+
 #define STATION_NAME_LEN 12u
 typedef char StationName_t[STATION_NAME_LEN + 1u];
 
@@ -124,6 +145,8 @@ typedef uint16_t WheelSpeedsElem_t;
 #define WheelSpeedsElem_t_UPPER_LIMIT ((WheelSpeedsElem_t)5000u)
 
 #define CAN_FRAME_ID_BYTES_LEN 4u
+
+#define WAYPOINT_LIST_LEN 4u
 
 #define WHEEL_SPEEDS_LEN 4u
 

@@ -35,6 +35,28 @@ Configuration & Formatting Helpers
 
 .. autofunction:: apx.generator.config.make_section_banner
 
+Definition Packaging & CLI
+--------------------------
+
+.. autoclass:: apx.generator.packaging.PackagedDefinition
+   :members:
+
+.. autofunction:: apx.generator.packaging.compress_definition
+
+.. autofunction:: apx.generator.packaging.compute_definition_sha256
+
+.. autofunction:: apx.generator.packaging.sign_definition_ecdsa_p256
+
+.. autofunction:: apx.generator.packaging.verify_definition_ecdsa_p256
+
+.. autofunction:: apx.generator.packaging.package_definition
+
+.. autofunction:: apx.generator.cli.load_callback_config_file
+
+.. autofunction:: apx.generator.cli.build_arg_parser
+
+.. autofunction:: apx.generator.cli.main
+
 Resolved Static Node Model
 --------------------------
 
