@@ -13,6 +13,14 @@ from apx.generator.config import (
     make_section_banner,
 )
 from apx.generator.node_generator import NodeGenerator
+from apx.generator.packaging import (
+    PackagedDefinition,
+    compress_definition,
+    compute_definition_sha256,
+    package_definition,
+    sign_definition_ecdsa_p256,
+    verify_definition_ecdsa_p256,
+)
 from apx.generator.type_generator import TypeHeaderGenerator, make_include_guard
 from apx.generator.type_model import (
     DynamicArrayTypeInfo,
@@ -50,6 +58,7 @@ __all__ = [
     "LimitMacros",
     "NodeGenerator",
     "NodeInput",
+    "PackagedDefinition",
     "RecordFieldInfo",
     "RecordTypeInfo",
     "ResolvedCallbacks",
@@ -65,11 +74,16 @@ __all__ = [
     "ValueTableConstant",
     "build_shared_types_model",
     "build_static_node_model",
+    "compress_definition",
+    "compute_definition_sha256",
     "format_c_integer_literal",
     "length_prefix_spec_for",
     "make_capx_style",
     "make_file_header",
     "make_include_guard",
     "make_section_banner",
+    "package_definition",
     "resolve_callbacks",
+    "sign_definition_ecdsa_p256",
+    "verify_definition_ecdsa_p256",
 ]

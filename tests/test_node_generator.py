@@ -1,13 +1,25 @@
 """Unit and C compilation tests for apx.generator."""
 # pylint: disable=missing-class-docstring, missing-function-docstring
+import hashlib
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
 import unittest
+import zlib
 
 import apx
-from apx.generator import CallbackConfig, GeneratorConfig, NodeGenerator, TypeHeaderGenerator
+from apx.generator import (
+    CallbackConfig,
+    GeneratorConfig,
+    NodeGenerator,
+    TypeHeaderGenerator,
+    compress_definition,
+    compute_definition_sha256,
+    sign_definition_ecdsa_p256,
+    verify_definition_ecdsa_p256,
+)
 
 _TESTS_DIR = Path(__file__).resolve().parent
 _C_STUBS_INCLUDE = _TESTS_DIR / "c_stubs"
@@ -651,6 +663,63 @@ class TestNodeGeneratorLayoutAndRendering(unittest.TestCase):
         both = NodeGenerator(GeneratorConfig(connection_count_api="both")).render_strings(node)
         self.assertIn("ApxNode_GetProvidePortConnectionCount_CntNode", both["ApxNode_CntNode.h"])
         self.assertIn("ApxNode_IsConnected_CntNode_Tx", both["ApxNode_CntNode.h"])
+
+    def test_compressed_sha256_and_ecdsa_p256_signed_definition_packaging(self) -> None:
+        from cryptography.hazmat.primitives import serialization  # pylint: disable=import-outside-toplevel
+        from cryptography.hazmat.primitives.asymmetric import ec  # pylint: disable=import-outside-toplevel
+
+        priv_key = ec.generate_private_key(ec.SECP256R1())
+        priv_pem = priv_key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        pub_pem = priv_key.public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+
+        node = apx.Node("SignedNode")
+        node.append(apx.DataType("AmbientTemp_t", "c(-40,125)"))
+        node.append(apx.ProvidePort("AmbientTemp", 'T["AmbientTemp_t"]', "=20"))
+        resolved = NodeGenerator().resolve(node)
+        def_bytes = resolved.node_instance.node_data.definition_bytes
+
+        # Direct packaging helper verification
+        comp = compress_definition(def_bytes)
+        self.assertEqual(zlib.decompress(comp), def_bytes)
+        self.assertEqual(compute_definition_sha256(def_bytes), hashlib.sha256(def_bytes).digest())
+        sig = sign_definition_ecdsa_p256(def_bytes, private_key_pem=priv_pem)
+        self.assertEqual(len(sig), 64)
+        self.assertTrue(verify_definition_ecdsa_p256(def_bytes, sig, public_key_pem=pub_pem))
+        self.assertFalse(verify_definition_ecdsa_p256(def_bytes + b"x", sig, public_key_pem=pub_pem))
+
+        # Non-P-256 curve must be rejected
+        bad_key = ec.generate_private_key(ec.SECP384R1()).private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        with self.assertRaisesRegex(ValueError, "ECDSA P-256"):
+            sign_definition_ecdsa_p256(def_bytes, private_key_pem=bad_key)
+
+        # Rendered C source: compressed + signed omits m_definition_text and embeds SHA-256 + ECDSA P-256
+        cfg = GeneratorConfig(compress_definition=True, sign_key_pem=priv_pem)
+        src = NodeGenerator(cfg).render_strings(node)["ApxNode_SignedNode.c"]
+        self.assertNotIn("m_definition_text", src)
+        self.assertIn(f"#define APX_UNCOMPRESSED_DEFINITION_LEN {len(def_bytes)}u", src)
+        self.assertIn(f"#define APX_COMPRESSED_DEFINITION_LEN {len(comp)}u", src)
+        self.assertIn("static uint8_t const m_compressed_definition[APX_COMPRESSED_DEFINITION_LEN]", src)
+        self.assertIn("RMF_SIGNATURE_TYPE_ECDSA_P256", src)
+        self.assertIn("true,", src)
+
+        # Extract embedded 64-byte signature from generated C and verify cryptographically
+        sig_match = re.search(r"RMF_SIGNATURE_TYPE_ECDSA_P256,\s*\{([^}]+)\}", src)
+        self.assertIsNotNone(sig_match)
+        assert sig_match is not None
+        sig_bytes = bytes(int(tok, 16) for tok in re.findall(r"0x([0-9A-Fa-f]{2})u", sig_match.group(1)))
+        self.assertEqual(len(sig_bytes), 64)
+        self.assertTrue(verify_definition_ecdsa_p256(def_bytes, sig_bytes, public_key_pem=pub_pem))
 
     def test_unsupported_features_and_limit_validation(self) -> None:
         gen = NodeGenerator()
@@ -1674,6 +1743,73 @@ int main(void)
             self._compile_object(
                 dyn_dir / "include", dyn_dir / "src" / "ApxNode_DynBytes.c", out_dir / "dynbytes.o"
             )
+
+    def test_compressed_and_signed_node_compiles_and_executes(self) -> None:
+        assert _CC_BIN is not None
+        from cryptography.hazmat.primitives import serialization  # pylint: disable=import-outside-toplevel
+        from cryptography.hazmat.primitives.asymmetric import ec  # pylint: disable=import-outside-toplevel
+
+        priv_pem = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        node = apx.Node("RomNode")
+        node.append(apx.ProvidePort("Temp", "c(-40,125)", "=20"))
+
+        harness_c = """\
+#include "ApxNode_RomNode.h"
+
+int main(void)
+{
+  struct apx_client_tag client = {0};
+  if (ApxNode_Attach_RomNode(&client) != APX_NO_ERROR) return 1;
+  struct apx_node_instance_tag *inst = ApxNode_GetNodeInstance_RomNode();
+  if (inst->desc->definition_data != NULL) return 2;
+  if (inst->desc->definition_size != 0u) return 3;
+  if (inst->desc->compressed_definition_data == NULL) return 4;
+  if (inst->desc->compressed_definition_size == 0u) return 5;
+  if (inst->desc->uncompressed_definition_size == 0u) return 6;
+  if (!inst->desc->has_definition_sha256) return 7;
+  if (inst->desc->signature_type != RMF_SIGNATURE_TYPE_ECDSA_P256) return 8;
+  return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inc_dir = root / "include"
+            src_dir = root / "src"
+            key_path = root / "test_key.pem"
+            key_path.write_bytes(priv_pem)
+            cfg = GeneratorConfig(
+                output_dir=root,
+                include_dir=inc_dir,
+                src_dir=src_dir,
+                compress_definition=True,
+                sign_key_path=key_path,
+            )
+            files = NodeGenerator(cfg).generate(node)
+            stub_path = src_dir / "runtime_stub.c"
+            stub_path.write_text(_STATIC_RUNTIME_STUB_C + "\n" + harness_c, encoding="utf-8")
+            exe_path = root / "rom_harness"
+            cmd = [
+                _CC_BIN,
+                "-std=c99",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-Wpedantic",
+                f"-I{inc_dir}",
+                f"-I{_C_STUBS_INCLUDE}",
+                str(files.node_source),
+                str(stub_path),
+                "-o",
+                str(exe_path),
+            ]
+            compile_proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(compile_proc.returncode, 0, f"ROM harness build failed:\n{compile_proc.stderr}")
+            run_proc = subprocess.run([str(exe_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(run_proc.returncode, 0, f"ROM harness exited with step {run_proc.returncode}")
 
 
 if __name__ == "__main__":

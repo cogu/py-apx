@@ -37,6 +37,7 @@ from apx.generator.config import (
     make_file_header,
     make_section_banner,
 )
+from apx.generator.packaging import PackagedDefinition, package_definition
 from apx.generator.type_generator import TypeHeaderGenerator, make_include_guard
 from apx.generator.type_model import (
     NodeInput,
@@ -68,6 +69,13 @@ def _format_init_value(val: object) -> str:
     if isinstance(val, dict):
         return "{" + ",".join(_format_init_value(v) for v in val.values()) + "}"
     return str(val)
+
+
+def _build_byte_array_initializer(data: bytes, *, row_width: int = 16) -> cfile.core.Initializer:
+    init_arr = _C.array_initializer()
+    for pos in range(0, len(data), row_width):
+        init_arr.add_row([f"0x{b:02X}u" for b in data[pos:pos + row_width]])
+    return init_arr
 
 
 def _format_init_comment(port: ResolvedPort) -> str:
@@ -486,6 +494,15 @@ class NodeGenerator:
             all_records_map.setdefault(rec.c_type_name, rec)
         all_records = list(all_records_map.values())
 
+        packaged = package_definition(
+            resolved.node_instance.node_data.definition_bytes,
+            compress=self._config.compress_definition,
+            embed_sha256=self._config.embed_definition_sha256,
+            sign_key_path=self._config.sign_key_path,
+            sign_key_pem=self._config.sign_key_pem,
+            sign_key_password=self._config.sign_key_password,
+        )
+
         inc_flags = analyze_source_includes(
             resolved,
             has_any_callback=callbacks.has_any_callback,
@@ -519,7 +536,7 @@ class NodeGenerator:
         code.append(_C.blank())
 
         # PRIVATE CONSTANTS AND DATA TYPES
-        self._append_private_constants(code, resolved, all_records)
+        self._append_private_constants(code, resolved, all_records, packaged)
 
         # PRIVATE FUNCTION PROTOTYPES
         unpack_ports = [port for port in resolved.require_ports if port_needs_unpack_helper(port)]
@@ -543,7 +560,7 @@ class NodeGenerator:
 
         # PRIVATE VARIABLES
         code.append(_C.blank())
-        self._append_private_variables(code, resolved, callbacks)
+        self._append_private_variables(code, resolved, callbacks, packaged)
 
         # PUBLIC FUNCTIONS
         code.append(_C.blank())
@@ -561,9 +578,14 @@ class NodeGenerator:
         code: cfile.core.Sequence,
         resolved: ResolvedStaticNode,
         all_records: list[RecordTypeInfo],
+        packaged: PackagedDefinition,
     ) -> None:
         node_data = resolved.node_instance.node_data
         code.extend(make_section_banner("PRIVATE CONSTANTS AND DATA TYPES"))
+        if packaged.compressed_bytes is not None:
+            code.append(_C.define_directive("APX_UNCOMPRESSED_DEFINITION_LEN", f"{len(packaged.uncompressed_bytes)}u"))
+            code.append(_C.define_directive("APX_COMPRESSED_DEFINITION_LEN", f"{len(packaged.compressed_bytes)}u"))
+            code.append(_C.blank())
         code.append(_C.define_directive("APX_OUT_PORT_DATA_LEN", f"{node_data.out_size}u"))
         code.append(_C.define_directive("APX_IN_PORT_DATA_LEN", f"{node_data.in_size}u"))
         code.append(_C.blank())
@@ -609,13 +631,23 @@ class NodeGenerator:
         code: cfile.core.Sequence,
         resolved: ResolvedStaticNode,
         callbacks: ResolvedCallbacks,
+        packaged: PackagedDefinition,
     ) -> None:
         node_data = resolved.node_instance.node_data
         code.extend(make_section_banner("PRIVATE VARIABLES"))
 
-        def_text = node_data.definition_bytes.decode("utf-8")
-        def_var = _C.variable("m_definition_text", _C.type("char", const=True), static=True, array=[])
-        code.append(_C.declaration_statement(def_var, _C.str_literal(def_text, escape=True, multiline=True)))
+        if packaged.compressed_bytes is not None:
+            comp_var = _C.variable(
+                "m_compressed_definition",
+                _C.type("uint8_t", const=True),
+                static=True,
+                array="APX_COMPRESSED_DEFINITION_LEN",
+            )
+            code.append(_C.declaration_statement(comp_var, _build_byte_array_initializer(packaged.compressed_bytes)))
+        else:
+            def_text = packaged.uncompressed_bytes.decode("utf-8")
+            def_var = _C.variable("m_definition_text", _C.type("char", const=True), static=True, array=[])
+            code.append(_C.declaration_statement(def_var, _C.str_literal(def_text, escape=True, multiline=True)))
 
         out_bytes = node_data.read_out_snapshot()
         emit_provide_arr = bool(resolved.provide_ports) and not (
@@ -685,19 +717,29 @@ class NodeGenerator:
             code.append(_C.declaration_statement(disp_var, _C.array_initializer(disp_items)))
 
         code.append(_C.blank())
+        sha_init = (
+            _build_byte_array_initializer(packaged.sha256_digest)
+            if packaged.sha256_digest is not None
+            else _C.array_initializer(["0u"], multiline=False)
+        )
+        sig_init = (
+            _build_byte_array_initializer(packaged.ecdsa_p256_signature)
+            if packaged.ecdsa_p256_signature is not None
+            else _C.array_initializer(["0u"], multiline=False)
+        )
         desc_init = _C.struct_initializer([
             _C.str_literal(resolved.name),
             1,
             3,
-            "(uint8_t const *)&m_definition_text[0]",
-            "(apx_size_t)(sizeof(m_definition_text) - 1u)",
-            "NULL",
-            "0u",
-            "0u",
-            False,
-            _C.array_initializer(["0u"], multiline=False),
-            "RMF_SIGNATURE_TYPE_NONE",
-            _C.array_initializer(["0u"], multiline=False),
+            "NULL" if packaged.compressed_bytes is not None else "(uint8_t const *)&m_definition_text[0]",
+            "0u" if packaged.compressed_bytes is not None else "(apx_size_t)(sizeof(m_definition_text) - 1u)",
+            "&m_compressed_definition[0]" if packaged.compressed_bytes is not None else "NULL",
+            "APX_COMPRESSED_DEFINITION_LEN" if packaged.compressed_bytes is not None else "0u",
+            "APX_UNCOMPRESSED_DEFINITION_LEN" if packaged.compressed_bytes is not None else "0u",
+            packaged.sha256_digest is not None,
+            sha_init,
+            "RMF_SIGNATURE_TYPE_ECDSA_P256" if packaged.ecdsa_p256_signature is not None else "RMF_SIGNATURE_TYPE_NONE",
+            sig_init,
             "APX_NUM_PROVIDE_PORTS",
             "&m_provide_init_data[0]" if emit_provide_arr else "NULL",
             "APX_OUT_PORT_DATA_LEN",

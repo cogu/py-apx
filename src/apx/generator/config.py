@@ -204,6 +204,20 @@ class GeneratorConfig:  # pylint: disable=too-many-instance-attributes
               functions (for directions with at least one port) instead of per-port
               helpers.
             - ``"both"``: Emit both the node-wide and per-port query helpers.
+        compress_definition: When ``True``, pre-compress the canonical ``APX/1.3``
+            definition using zlib/DEFLATE and emit ``m_compressed_definition`` with
+            ``definition_data = NULL`` (omitting uncompressed text from ROM).
+            Defaults to ``False``.
+        embed_definition_sha256: When ``True``, compute and embed the 32-byte SHA-256
+            digest of the logical ``.apx`` definition (``has_definition_sha256 = true``).
+            Automatically enabled when ``sign_key_path`` or ``sign_key_pem`` is set.
+            Defaults to ``False``.
+        sign_key_path: Optional path to a PEM-encoded ECDSA P-256 private key used to
+            sign the logical ``.apx`` definition at generation time
+            (``RMF_SIGNATURE_TYPE_ECDSA_P256``). Requires ``py-apx[crypto]``.
+        sign_key_pem: Optional in-memory PEM-encoded ECDSA P-256 private key bytes or
+            string (mutually exclusive with ``sign_key_path``).
+        sign_key_password: Optional passphrase bytes for encrypted PEM private keys.
         style: ``cfile`` formatting style options. Defaults to
             :func:`make_capx_style`.
     """
@@ -219,6 +233,11 @@ class GeneratorConfig:  # pylint: disable=too-many-instance-attributes
     dynamic_byte_array_style: Literal["struct", "pointer"] = "struct"
     stack_buffer_limit: int = 1024
     connection_count_api: Literal["per_port", "node_wide", "both"] = "per_port"
+    compress_definition: bool = False
+    embed_definition_sha256: bool = False
+    sign_key_path: str | Path | None = None
+    sign_key_pem: bytes | str | None = None
+    sign_key_password: bytes | None = None
     style: cfile.StyleOptions = field(default_factory=make_capx_style)
 
     def resolve_include_dir(self) -> Path:
