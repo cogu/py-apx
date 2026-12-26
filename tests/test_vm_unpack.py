@@ -366,6 +366,40 @@ class TestVMUnpackRecordArray(unittest.TestCase):
             ]
         )
 
+    def test_unpack_dynamic_array_of_records_empty_and_populated(self):
+        program = compile_port(
+            'APX/1.3\n'
+            'N"TestNode"\n'
+            'R"DiagLog"{"Code"S(0,9999)"Label"A[8*]"Severity"C(0,3)"Active"b}[4*]\n'
+        )
+        vm = VirtualMachine()
+        self.assertEqual(vm.select_program(program), apx_base.NO_ERROR)
+
+        # Empty dynamic record array -> []
+        raw_empty = bytes(1 + 4 * 13)
+        self.assertEqual(vm.set_read_buffer(raw_empty), apx_base.NO_ERROR)
+        self.assertEqual(vm.unpack_value(), apx_base.NO_ERROR)
+        self.assertEqual(vm.value(), [])
+
+        # Populated dynamic record array (2 entries)
+        entry0 = bytes([100, 0, 2, ord("H"), ord("i"), 0, 0, 0, 0, 0, 0, 2, 1])
+        entry1 = bytes([200, 0, 2, ord("O"), ord("K"), 0, 0, 0, 0, 0, 0, 1, 0])
+        raw_two = bytes([2]) + entry0 + entry1 + bytes(2 * 13)
+        self.assertEqual(vm.set_read_buffer(raw_two), apx_base.NO_ERROR)
+        self.assertEqual(vm.unpack_value(), apx_base.NO_ERROR)
+        self.assertEqual(
+            vm.value(),
+            [
+                {"Code": 100, "Label": "Hi", "Severity": 2, "Active": True},
+                {"Code": 200, "Label": "OK", "Severity": 1, "Active": False},
+            ],
+        )
+
+        # Exceeding max capacity must return VALUE_LENGTH_ERROR
+        raw_too_long = bytes([5]) + bytes(4 * 13)
+        self.assertEqual(vm.set_read_buffer(raw_too_long), apx_base.NO_ERROR)
+        self.assertEqual(vm.unpack_value(), apx_base.VALUE_LENGTH_ERROR)
+
 
 class TestVMUnpackErrorHandling(unittest.TestCase):
 

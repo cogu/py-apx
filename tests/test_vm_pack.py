@@ -388,6 +388,47 @@ class TestVMPackRecordArray(unittest.TestCase):
         self.assertEqual(buf[8:11], bytearray([0, 0, 0]))
         self.assertEqual(buf[11], 20)
 
+    def test_pack_dynamic_array_of_records_empty_and_populated(self):
+        program = compile_port(
+            'APX/1.3\n'
+            'N"TestNode"\n'
+            'P"DiagLog"{"Code"S(0,9999)"Label"A[8*]"Severity"C(0,3)"Active"b}[4*]:={}\n'
+        )
+        vm = VirtualMachine()
+        self.assertEqual(vm.select_program(program), apx_base.NO_ERROR)
+
+        # Empty dynamic record array -> length prefix 0, body skipped
+        buf = bytearray(1 + 4 * 13)
+        self.assertEqual(vm.set_write_buffer(buf), apx_base.NO_ERROR)
+        self.assertEqual(vm.pack_value([]), apx_base.NO_ERROR)
+        self.assertEqual(vm.bytes_written(), 1)
+        self.assertEqual(buf[0], 0)
+
+        # Populated dynamic record array (2 entries) with padded_next string inside each record
+        buf = bytearray(1 + 4 * 13)
+        self.assertEqual(vm.set_write_buffer(buf), apx_base.NO_ERROR)
+        self.assertEqual(
+            vm.pack_value([
+                {"Code": 100, "Label": "Hi", "Severity": 2, "Active": True},
+                {"Code": 200, "Label": "OK", "Severity": 1, "Active": False},
+            ]),
+            apx_base.NO_ERROR,
+        )
+        self.assertEqual(buf[0], 2)
+        self.assertEqual(buf[1:3], bytearray([100, 0]))
+        self.assertEqual(buf[3:6], bytearray([2, ord("H"), ord("i")]))
+        self.assertEqual(buf[12:14], bytearray([2, 1]))
+        self.assertEqual(buf[14:16], bytearray([200, 0]))
+        self.assertEqual(buf[16:19], bytearray([2, ord("O"), ord("K")]))
+        self.assertEqual(buf[25:27], bytearray([1, 0]))
+
+        # Exceeding max capacity must return VALUE_LENGTH_ERROR
+        self.assertEqual(vm.set_write_buffer(buf), apx_base.NO_ERROR)
+        self.assertEqual(
+            vm.pack_value([{"Code": 1, "Label": "", "Severity": 0, "Active": False}] * 5),
+            apx_base.VALUE_LENGTH_ERROR,
+        )
+
 
 class TestVMPackErrorHandling(unittest.TestCase):
 

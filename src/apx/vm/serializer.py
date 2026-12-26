@@ -188,11 +188,20 @@ class SerializerState:
             if self.array_len > self.max_array_len:
                 return apx_base.Result.VALUE_LENGTH_ERROR
             assert self.buffer is not None
-            self.buffer.padded_write_pos = self.buffer.write_pos + length_size + (
-                self.max_array_len * self.element_size)
-            if self.buffer.padded_write_pos > self.buffer.end_pos:
-                return apx_base.Result.BUFFER_BOUNDARY_ERROR
+            if self.type_code != apx_base.TypeCode.RECORD:
+                self.buffer.padded_write_pos = self.buffer.write_pos + length_size + (
+                    self.max_array_len * self.element_size)
+                if self.buffer.padded_write_pos > self.buffer.end_pos:
+                    return apx_base.Result.BUFFER_BOUNDARY_ERROR
         return apx_base.Result.NO_ERROR
+
+    def write_dynamic_length(self) -> apx_base.Result:
+        """
+        Writes the dynamic array length prefix to the buffer.
+        """
+        if self.dynamic_size_type is None:
+            return apx_base.Result.NO_ERROR
+        return self._write_dynamic_value_to_buffer(self.array_len, self.dynamic_size_type)
 
     def prepare_for_buffer_write(self) -> apx_base.Result:
         """
@@ -578,6 +587,13 @@ class Serializer:
         self.state.element_size = apx_base.BYTE_SIZE
         return self._pack_value(array_len, dynamic_size_type)
 
+    @property
+    def is_empty_dynamic_array(self) -> bool:
+        """
+        Returns True if the current state represents a dynamic array with zero elements.
+        """
+        return self.state.dynamic_size_type is not None and self.state.array_len == 0
+
     def pack_record(self,
                     array_len: int = 0,
                     dynamic_size_type: apx_base.SizeType | None = None
@@ -595,18 +611,32 @@ class Serializer:
         if self.state.value is None:
             return apx_base.Result.NO_VALUE_ERROR
         if array_len > 0:
-            if not isinstance(self.state.value, list):
-                return apx_base.Result.VALUE_TYPE_ERROR
-            if dynamic_size_type is None and len(self.state.value) != array_len:
-                return apx_base.Result.VALUE_LENGTH_ERROR
-            self.state.array_len = array_len
-            self.state.array_index = 0
-            if len(self.state.value) > 0:
-                child_value = self.state.value[0]
-                self._enter_child_state()
-                self.state.value = child_value
-        elif not isinstance(self.state.value, dict):
+            return self._pack_record_array(array_len, dynamic_size_type)
+        if not isinstance(self.state.value, dict):
             return apx_base.Result.VALUE_TYPE_ERROR
+        return apx_base.Result.NO_ERROR
+
+    def _pack_record_array(
+        self,
+        array_len: int,
+        dynamic_size_type: apx_base.SizeType | None,
+    ) -> apx_base.Result:
+        if not isinstance(self.state.value, list):
+            return apx_base.Result.VALUE_TYPE_ERROR
+        if dynamic_size_type is None and len(self.state.value) != array_len:
+            return apx_base.Result.VALUE_LENGTH_ERROR
+        result = self.state.prepare_for_array(array_len, dynamic_size_type)
+        if result != apx_base.Result.NO_ERROR:
+            return result
+        if dynamic_size_type is not None:
+            result = self.state.write_dynamic_length()
+            if result != apx_base.Result.NO_ERROR:
+                return result
+        self.state.array_index = 0
+        if self.state.array_len > 0:
+            child_value = self.state.value[0]
+            self._enter_child_state()
+            self.state.value = child_value
         return apx_base.Result.NO_ERROR
 
     def _pack_value(self,

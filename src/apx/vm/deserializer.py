@@ -594,6 +594,13 @@ class Deserializer:
         self.state.element_size = apx_base.BYTE_SIZE
         return self._unpack_value(array_len, dynamic_size_type)
 
+    @property
+    def is_empty_dynamic_array(self) -> bool:
+        """
+        Returns True if the current state represents a dynamic array with zero elements.
+        """
+        return self.state.dynamic_size_type is not None and self.state.array_len == 0
+
     def unpack_record(self,
                       array_len: int = 0,
                       dynamic_size_type: apx_base.SizeType | None = None) -> apx_base.Result:
@@ -610,7 +617,8 @@ class Deserializer:
             if result != apx_base.Result.NO_ERROR:
                 return result
             self.state.init_array()
-            self._enter_record_child_state()
+            if self.state.array_len > 0:
+                self._enter_record_child_state()
         else:
             self.state.init_record()
         return result
@@ -700,8 +708,9 @@ class Deserializer:
                 if value > self.state.max_array_len:
                     return apx_base.Result.VALUE_LENGTH_ERROR
                 self.state.array_len = value
-                assert self.state.element_size > 0
-                self.read_buffer.update_padded_read(self.state.max_array_len * self.state.element_size)
+                if self.state.type_code != apx_base.TypeCode.RECORD:
+                    assert self.state.element_size > 0
+                    self.read_buffer.update_padded_read(self.state.max_array_len * self.state.element_size)
             else:
                 self.state.array_len = array_len
         return apx_base.Result.NO_ERROR

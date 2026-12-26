@@ -159,7 +159,10 @@ class VirtualMachine:
         if info.type_code == apx_base.TypeCode.RECORD:
             rc = self.serializer.pack_record(info.array_length, dynamic_size_type)
             if rc == apx_base.NO_ERROR and info.array_length > 0:
-                self.decoder.save_program_position()
+                if self.serializer.is_empty_dynamic_array:
+                    rc = self._skip_record_array_body()
+                else:
+                    self.decoder.save_program_position()
             return rc
         method_name = PACK_DISPATCH.get(info.type_code)
         if method_name is None:
@@ -176,13 +179,32 @@ class VirtualMachine:
         if info.type_code == apx_base.TypeCode.RECORD:
             rc = self.deserializer.unpack_record(info.array_length, dynamic_size_type)
             if rc == apx_base.NO_ERROR and info.array_length > 0:
-                self.decoder.save_program_position()
+                if self.deserializer.is_empty_dynamic_array:
+                    rc = self._skip_record_array_body()
+                else:
+                    self.decoder.save_program_position()
             return rc
         method_name = UNPACK_DISPATCH.get(info.type_code)
         if method_name is None:
             return apx_base.ELEMENT_TYPE_ERROR
         method = getattr(self.deserializer, method_name)
         return method(info.array_length, dynamic_size_type)
+
+    def _skip_record_array_body(self) -> apx_base.Result:
+        depth = 1
+        while depth > 0:
+            rc, op_type = self.decoder.parse_next_operation()
+            if rc != apx_base.NO_ERROR:
+                return rc
+            if op_type in (apx_vm_base.OperationType.PACK, apx_vm_base.OperationType.UNPACK):
+                info = self.decoder.pack_unpack_info
+                if info.type_code == apx_base.TypeCode.RECORD and info.array_length > 0:
+                    depth += 1
+            elif op_type == apx_vm_base.OperationType.ARRAY_NEXT:
+                depth -= 1
+            elif op_type == apx_vm_base.OperationType.PROGRAM_END:
+                return apx_base.INVALID_INSTRUCTION_ERROR
+        return apx_base.NO_ERROR
 
     def _run_pack_array_next(self) -> apx_base.Result:
         rc, is_last = self.serializer.array_next()
