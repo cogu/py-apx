@@ -138,10 +138,12 @@ Port the remaining v0.4 node-transformation utilities (`join`, `split`, `mirror`
 
 ---
 
-# Release v0.5.6 — AUTOSAR SWC -> APX Node Importer (`apx.autosar`)
+# Release v0.5.6 — Boolean Literals & AUTOSAR SWC -> APX Node Importer (`apx.autosar`)
 
-Bridge `autosar.xml.Workspace` and `autosar.model.ComponentModel` directly into `py-apx` so AUTOSAR Software Components (ARXML or programmatic workspaces) can be imported into finalized `APX/1.3` nodes cleanly.
+Add APX IDL v1.3 boolean literal (`false`/`true`) initializer support and bridge `autosar.xml.Workspace` / `autosar.model.ComponentModel` directly into `py-apx` so AUTOSAR Software Components (ARXML or programmatic workspaces) can be imported into finalized `APX/1.3` nodes cleanly.
 
+* [ ] **APX IDL v1.3 Boolean Literal Initializers (`false` / `true`)**:
+  * Update `AttributeParser`, `DataElement` init-value derivation, and `Writer` (with unit tests across parser, model, VM, writer, and static C generator) to accept lowercase `false` and `true` initializers on boolean (`b`) ports, arrays, and record fields (while continuing to accept `0`/`1` for `b` and rejecting `false`/`true` on non-boolean types).
 * [ ] **Top-Level Importer API (`apx.autosar` & `apx.import_autosar_swc`)**:
   * Add `apx.autosar` module (`import_swc`, `from_component_model`) and re-export `apx.import_autosar_swc(workspace, swc_ref, *, name=None, mirror=False, sort=True)` at the root of `apx` returning a finalized `apx.model.Node`.
   * Accept either a reference string (`"/ComponentTypes/MySwc"`) or an `autosar` `BaseRef` wrapper (`swc.ref()`), avoiding v0.4's two-step mutation and `swc.rootWS()` coupling.
