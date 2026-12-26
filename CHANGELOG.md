@@ -5,6 +5,31 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 
 ## [Unreleased]
 
+### Added
+
+* **Composite Static C Node Code Generation (`apx.generator`)**:
+  * Extended `type_model`, `type_generator`, `callback_generator`, `node_generator`, and added `codec_generator`
+    to support the full APX IDL v1.3 composite type matrix:
+    * Fixed and dynamic Latin-1 (`a[N]`, `a[N*]`) and UTF-8 (`A[N]`, `A[N*]`) strings with `*_LEN` / `*_MAX_LEN`
+      constants, `typedef char <Type>[LEN + 1u];`, `bstr_strlen` bounds checks (`APX_VALUE_LENGTH_ERROR`),
+      zero-padded wire slots, NUL-terminated unpacking, and symmetric RFC-3629 UTF-8 validation via
+      `adt_utf8_is_valid` (`APX_VALUE_CONVERSION_ERROR`).
+    * Fixed and dynamic byte, scalar, and record arrays (`B[N]`, `B[N*]`, `T[N]`, `T[N*]`) supporting 1-byte
+      (`<=255`), 2-byte LE (`<=65535`), and 4-byte LE (`>65535`) length prefixes, wrapper-struct mode
+      (`dynamic_byte_array_style="struct"`), pointer+length / zero-copy callback mode
+      (`dynamic_byte_array_style="pointer"`), and configurable stack vs. heap (`calloc`/`malloc`) scratch-buffer
+      threshold (`GeneratorConfig.stack_buffer_limit`).
+    * Records and nested structs (`{...}`) ordered via `autosar.model.ImplementationModel` dependency traversal
+      with compositional `pack_<Type>` / `unpack_<Type>` helpers and deterministic `padded_next` wire offsets.
+  * Added `examples/generator/example_node6.py` (`RefProvider` + `RefConsumer` sharing `RefNodes_Types.h`) and
+    `examples/generator/example_node7.py` (`DynBytes`) with checked-in snapshots under
+    `examples/generator/expected/`.
+
+### Fixed
+
+* Fixed `SerializerState.check_value_in_range()` and `DeserializerState.check_value_in_range()` in `apx.vm` to
+  validate element bounds on fixed and dynamic bounded scalar arrays (including empty dynamic arrays).
+
 ## [v0.5.2] - 2026-12-25
 
 Expands the static C node generator (`apx.generator`) to multi-port scalar nodes, shared `*_Types.h` headers,

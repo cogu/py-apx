@@ -46,6 +46,8 @@ Resolved Static Node Model
 
 .. autofunction:: apx.generator.type_model.format_c_integer_literal
 
+.. autofunction:: apx.generator.type_model.length_prefix_spec_for
+
 .. autoclass:: apx.generator.type_model.ResolvedStaticNode
    :members:
 
@@ -55,10 +57,34 @@ Resolved Static Node Model
 .. autoclass:: apx.generator.callback_generator.ResolvedCallbacks
    :members:
 
-.. autoclass:: apx.generator.type_model.ResolvedScalarPort
+.. autoclass:: apx.generator.type_model.ResolvedPort
+   :members:
+
+.. autoclass:: apx.generator.type_model.ScalarTypeInfo
+   :members:
+
+.. autoclass:: apx.generator.type_model.StringTypeInfo
+   :members:
+
+.. autoclass:: apx.generator.type_model.FixedArrayTypeInfo
+   :members:
+
+.. autoclass:: apx.generator.type_model.DynamicArrayTypeInfo
+   :members:
+
+.. autoclass:: apx.generator.type_model.RecordTypeInfo
+   :members:
+
+.. autoclass:: apx.generator.type_model.RecordFieldInfo
    :members:
 
 .. autoclass:: apx.generator.type_model.LimitMacros
+   :members:
+
+.. autoclass:: apx.generator.type_model.LengthMacro
+   :members:
+
+.. autoclass:: apx.generator.type_model.LengthPrefixSpec
    :members:
 
 .. autoclass:: apx.generator.type_model.ValueTableConstant

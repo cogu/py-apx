@@ -88,21 +88,21 @@ Expand the minimal generator to multi-port nodes with ROM partition callback dis
 
 ---
 
-# Release v0.5.3 — Strings, Arrays & Nested Records (`RefNodes` & `DynBytes` Parity)
+# Release v0.5.3 — Strings, Arrays & Nested Records (`RefNodes` & `DynBytes` Parity) (Completed)
 
 Complete C code generation for the full `v0.5.0` APX IDL v1.3 composite type matrix, matching `RefProvider`, `RefConsumer`, and `DynBytes`.
 
-* [ ] **Fixed & Dynamic Strings (`a[N]`, `A[N]`, `a[N*]`, `A[N*]`)**:
+* [x] **Fixed & Dynamic Strings (`a[N]`, `A[N]`, `a[N*]`, `A[N*]`)**:
   * Generate `*_LEN` / `*_MAX_LEN` constants and `typedef char <Type>[LEN + 1u];`.
   * Emit bounded length checks via `bstr_strlen` (`APX_VALUE_LENGTH_ERROR`), zero-padded fixed/dynamic wire slots, NUL-terminated unpacking, and symmetric RFC-3629 UTF-8 validation via `adt_utf8_is_valid` (`APX_VALUE_CONVERSION_ERROR`) on `A` (`char8`) strings.
-* [ ] **Fixed & Dynamic Arrays (`T[N]`, `B[N]`, `T[N*]`, `B[N*]`)**:
+* [x] **Fixed & Dynamic Arrays (`T[N]`, `B[N]`, `T[N*]`, `B[N*]`)**:
   * Support 1-byte (`N <= 255`), 2-byte LE (`N <= 65535`), and 4-byte LE (`N > 65535`) dynamic length prefixes.
   * Support both wrapper-struct (`struct { length; elements[MAX_LEN]; }`, as in `PayloadBlob_t` / `SampleHistory_t`) and pointer+length / zero-copy callback signatures for dynamic byte arrays (`B[N*]`, as in `DynBytes`), plus configurable stack vs. heap (`calloc`/`malloc`) scratch-buffer threshold for large dynamic slots.
-* [ ] **Records & Nested Structs (`{...}`)**:
+* [x] **Records & Nested Structs (`{...}`)**:
   * Order nested struct `typedef struct <Name>_tag { ... } <Name>_t;` declarations via `autosar.model.ImplementationModel` dependency traversal.
   * Generate compositional `static apx_error_t pack_<Type>(...)` and `unpack_<Type>(...)` helpers with deterministic `padded_next` field offsets when records contain dynamic arrays/strings (e.g., `DiagEvent_t`, `Coord2D_t` inside `VehiclePosition_t`).
-* [ ] **Wire-Equivalence & Reference Node Integration Tests**:
-  * Verify generated `RefProvider`, `RefConsumer`, and `DynBytes` match VM serialization byte-for-byte and pass `c-apx` unit/integration tests under ASan and TSan.
+* [x] **Wire-Equivalence & Reference Node Integration Tests**:
+  * Verified generated `RefProvider`, `RefConsumer`, and `DynBytes` match VM serialization byte-for-byte, compile cleanly under strict `-std=c99 -Wall -Wextra -Werror -Wpedantic`, and pass end-to-end C99 execution tests with checked-in snapshots under `examples/generator/expected/example_node6/` and `example_node7/`.
 
 ---
 

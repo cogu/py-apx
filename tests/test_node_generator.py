@@ -1634,6 +1634,23 @@ int main(void)
             run_proc = subprocess.run([str(exe_path)], capture_output=True, text=True, check=False)
             self.assertEqual(run_proc.returncode, 0, f"Record harness exited with step {run_proc.returncode}")
 
+    def test_refnodes_and_dynbytes_expected_snapshots_compile_as_c99(self) -> None:
+        assert _CC_BIN is not None
+        expected_root = _TESTS_DIR.parent / "examples" / "generator" / "expected"
+        ref_dir = expected_root / "example_node6"
+        dyn_dir = expected_root / "example_node7"
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            self._compile_object(
+                ref_dir / "include", ref_dir / "src" / "ApxNode_RefProvider.c", out_dir / "refprov.o"
+            )
+            self._compile_object(
+                ref_dir / "include", ref_dir / "src" / "ApxNode_RefConsumer.c", out_dir / "refcons.o"
+            )
+            self._compile_object(
+                dyn_dir / "include", dyn_dir / "src" / "ApxNode_DynBytes.c", out_dir / "dynbytes.o"
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
