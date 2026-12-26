@@ -2,7 +2,7 @@
 
 # Python APX v0.5
 
-The official Python 3 implementation of [APX](https://cogu.github.io/apx/) (AUTOSAR Port eXchange).
+The official Python 3 implementation of [APX](https://apx.readthedocs.io/en/latest/) (AUTOSAR Port eXchange).
 
 APX is an open framework and protocol designed to exchange AUTOSAR signal data with non-AUTOSAR applications. It enables external applications running on POSIX, Windows, or microcontrollers to seamlessly communicate with AUTOSAR runtime environments (RTE).
 
@@ -10,7 +10,12 @@ APX is an open framework and protocol designed to exchange AUTOSAR signal data w
 
 1. Python APX v0.5+ uses a modernized API and is incompatible with the v0.4 API.
 2. For Python APX v0.4, see the [v0.4 maintenance branch](https://github.com/cogu/py-apx/tree/maintenance/0.4).
-3. Documentation is currently being updated for v0.5.
+
+## Documentation
+
+Full documentation, guides, and API reference are available at **[py-apx.readthedocs.io](https://py-apx.readthedocs.io/en/latest/)**.
+
+For legacy v0.4 documentation, see **[py-apx.readthedocs.io/en/maintenance-0.4](https://py-apx.readthedocs.io/en/maintenance-0.4/)**.
 
 ## Compatibility & Versioning with `autosar`
 
@@ -91,6 +96,14 @@ Parser subsystem for APX type signatures, port attributes, complete APX text spe
 ### `apx.writer`
 
 Serializer for writing builder or semantic `Node` definitions into canonical `APX/1.3` (or `APX/1.2`) text and `.apx` files.
+
+### `apx.transform`
+
+Pure node transformations (`mirror_node`, `join_nodes`, `split_node`) preserving transitive data type dependencies and pruning unused types.
+
+### `apx.cli`
+
+Installable offline IDL command-line tools (`apx-transform` and `apx-size`).
 
 ### `apx.generator`
 

@@ -20,7 +20,7 @@ Project Links
 -------------
 
 * `Source code on GitHub <https://github.com/cogu/py-apx>`_
-* `APX project documentation <https://cogu.github.io/apx/>`_
+* `APX project documentation <https://apx.readthedocs.io/en/latest/>`_
 
 .. toctree::
    :hidden:

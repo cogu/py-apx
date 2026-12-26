@@ -50,12 +50,18 @@ intersphinx_mapping = {
     'python': ('https://docs.python.org/3', None),
 }
 
-exclude_patterns = ['_build']
+exclude_patterns = [
+    '_build',
+    '.venv',
+    'README.md',
+    'requirements*.txt',
+]
 
 # -- Options for HTML output -------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
 html_theme = 'furo'
+html_title = f'{project} {release} documentation'
 
 source_suffix = {
     '.rst': 'restructuredtext',
