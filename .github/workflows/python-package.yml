@@ -31,7 +31,7 @@ jobs:
         pip install "autosar @ git+https://github.com/cogu/autosar.git@v0.5.13"
         pip install cryptography
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-        pip install --no-build-isolation --no-deps --editable .
+        pip install --no-deps --editable .
     - name: Run unit tests
       run: |
         python -m unittest discover -v -s ./tests -p "test_*.py"
