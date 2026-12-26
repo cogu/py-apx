@@ -107,6 +107,7 @@ class TestApxSizeCli(unittest.TestCase):
             parsed = json.loads(stdout_json.getvalue())
             self.assertEqual(parsed["file"], "NodeA.apx")
             self.assertEqual(parsed["node"], "NodeA")
+            self.assertEqual(parsed["type_references"], "name")
             self.assertEqual(parsed["in"], 1)
             self.assertEqual(parsed["out"], 12)
             self.assertEqual(parsed["cin"], 2)
@@ -158,6 +159,33 @@ class TestApxSizeCli(unittest.TestCase):
         self.assertIn("Output(.out):", stdout.getvalue())
         self.assertIn("Input(.cin):", stdout.getvalue())
         self.assertIn("Output(.cout):", stdout.getvalue())
+
+    def test_size_json_type_reference_styles(self) -> None:
+        cases = [
+            (
+                'APX/1.3\nN"InlineOnly"\nP"Note"a[16]:="T[0]"\nR"Flag"b:=0\n',
+                "none",
+            ),
+            (
+                'APX/1.3\nN"ByName"\nT"A_t"C\nP"Out"T["A_t"]:=0\n',
+                "name",
+            ),
+            (
+                'APX/1.3\nN"ByIndex"\nT"A_t"C\nP"Out"T[0]:=0\n',
+                "index",
+            ),
+            (
+                'APX/1.3\nN"MixedRefs"\nT"A_t"C\nT"B_t"{"a"T[0]}\nP"Out"T["B_t"]:={0}\n',
+                "mixed",
+            ),
+        ]
+        for apx_text, expected_style in cases:
+            stdout = StringIO()
+            with patch.object(sys, "stdin", _FakeStdin(apx_text)), redirect_stdout(stdout):
+                rc = size_main(["--json", "-"])
+            self.assertEqual(rc, 0)
+            parsed = json.loads(stdout.getvalue())
+            self.assertEqual(parsed["type_references"], expected_style)
 
     def test_size_missing_file_returns_nonzero(self) -> None:
         stderr = StringIO()

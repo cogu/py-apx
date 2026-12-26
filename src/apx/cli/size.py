@@ -14,7 +14,7 @@ import apx.base as apx_base
 from apx.exception import ParseError, VersionError
 from apx.generator.packaging import compress_definition
 import apx.model as apx_model
-from apx.parser.node import NodeParser
+from apx.parser.node import NodeParser, TypeRefStyle
 from apx.runtime.node_data import PORT_COUNT_ENTRY_SIZE
 import apx.vm.base as apx_vm_base
 from apx.vm.compiler import Compiler
@@ -25,6 +25,26 @@ from apx.writer import Writer
 def _unit(count: int, singular: str) -> str:
     """Return ``singular`` for 1 and ``singular + 's'`` otherwise."""
     return singular if count == 1 else f"{singular}s"
+
+
+def _has_type_references(node: apx_model.Node) -> bool:
+    """Return True if any data type or port in a finalized node references a DataType."""
+    def _visit(elem: apx_model.DataElement | None) -> bool:
+        if elem is None:
+            return False
+        if elem.type_code in (
+            apx_base.TypeCode.TYPE_REF_PTR,
+            apx_base.TypeCode.TYPE_REF_NAME,
+            apx_base.TypeCode.TYPE_REF_ID,
+        ):
+            return True
+        if elem.type_code == apx_base.TypeCode.RECORD and elem.elements is not None:
+            return any(_visit(child) for child in elem.elements)
+        return False
+
+    return any(_visit(dt.data_element) for dt in node.data_types) or any(
+        _visit(port.data_element) for port in (*node.provide_ports, *node.require_ports)
+    )
 
 
 @dataclass(frozen=True)
@@ -41,6 +61,8 @@ class NodeSizes:
         cout: Size in bytes of the ``.cout`` provide-port connection-count file.
         require_ports: Number of require ports.
         provide_ports: Number of provide ports.
+        type_references: Type reference style used in the ``.apx`` definition
+            (``"name"``, ``"index"``, ``"mixed"``, or ``"none"``).
     """
 
     apx: int
@@ -51,6 +73,7 @@ class NodeSizes:
     cout: int
     require_ports: int = 0
     provide_ports: int = 0
+    type_references: TypeRefStyle = "none"
 
     @property
     def apx_compressed_percent(self) -> float:
@@ -72,6 +95,7 @@ class NodeSizes:
         if node_name is not None:
             result["node"] = node_name
         result.update({
+            "type_references": self.type_references,
             "apx": self.apx,
             "apx_compressed": self.apx_compressed,
             "apx_compressed_percent": round(self.apx_compressed_percent, 1),
@@ -117,6 +141,7 @@ def calculate_node_sizes(
     node: apx_model.Node,
     *,
     definition_bytes: bytes | None = None,
+    type_references: TypeRefStyle | None = None,
 ) -> NodeSizes:
     """Compute serialized virtual-file sizes in bytes for an APX node.
 
@@ -125,6 +150,10 @@ def calculate_node_sizes(
         definition_bytes: Optional raw UTF-8 ``.apx`` definition bytes used to
             measure uncompressed and zlib-compressed ``.apx`` sizes. When
             ``None``, serializes ``node`` as canonical APX/1.3 text.
+        type_references: Optional type reference style (``"name"``,
+            ``"index"``, ``"mixed"``, or ``"none"``). When ``None``, infers
+            ``"name"`` if the node contains type references and ``"none"``
+            otherwise.
 
     Returns:
         :class:`NodeSizes` for ``.apx`` (uncompressed and zlib-compressed),
@@ -137,6 +166,12 @@ def calculate_node_sizes(
         raw_def = apx_text.encode("utf-8")
     else:
         raw_def = definition_bytes
+
+    resolved_refs: TypeRefStyle = (
+        type_references
+        if type_references is not None
+        else ("name" if _has_type_references(node) else "none")
+    )
 
     apx_size = len(raw_def)
     apx_compressed_size = len(compress_definition(raw_def))
@@ -162,6 +197,7 @@ def calculate_node_sizes(
         cout=cout_size,
         require_ports=num_require,
         provide_ports=num_provide,
+        type_references=resolved_refs,
     )
 
 
@@ -280,8 +316,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             node = parser.loads(text, auto_upgrade=args.upgrade_v12)
             upgraded_from_v12 = parser.upgrade_report is not None and parser.upgrade_report.is_v12
             definition_bytes = None if upgraded_from_v12 else text.encode("utf-8")
+            ref_style: TypeRefStyle | None = None if upgraded_from_v12 else parser.type_reference_style
 
-            sizes = calculate_node_sizes(node, definition_bytes=definition_bytes)
+            sizes = calculate_node_sizes(
+                node,
+                definition_bytes=definition_bytes,
+                type_references=ref_style,
+            )
             header_name = display_name if display_name is not None else f"{node.name}.apx"
             entries.append((header_name, node.name, sizes))
 

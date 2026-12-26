@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import Enum
 import re
 import sys
-from typing import TextIO
+from typing import Literal, TextIO
 import apx.base as apx_base
 import apx.model as apx_model
 from apx.exception import ParseError, VersionError
@@ -13,6 +13,42 @@ from apx.parser.base import strip_comment, split_type_declaration, split_port_de
 from apx.parser.signature import SignatureParser
 from apx.parser.attribute import AttributeParser
 from apx.parser.upgrade import UpgradeReport, upgrade_v12_node
+
+
+TypeRefStyle = Literal["none", "name", "index", "mixed"]
+
+
+def _detect_type_reference_style(node: apx_model.Node) -> TypeRefStyle:
+    """Inspect an unfinalized model node to classify its type reference syntax."""
+    has_name = False
+    has_index = False
+
+    def _visit(elem: apx_model.DataElement | None) -> None:
+        nonlocal has_name, has_index
+        if elem is None:
+            return
+        if elem.type_code == apx_base.TypeCode.TYPE_REF_NAME:
+            has_name = True
+        elif elem.type_code == apx_base.TypeCode.TYPE_REF_ID:
+            has_index = True
+        elif elem.type_code == apx_base.TypeCode.RECORD and elem.elements is not None:
+            for child in elem.elements:
+                _visit(child)
+
+    for dt in node.data_types:
+        _visit(dt.data_element)
+    for port in node.provide_ports:
+        _visit(port.data_element)
+    for port in node.require_ports:
+        _visit(port.data_element)
+
+    if has_name and has_index:
+        return "mixed"
+    if has_name:
+        return "name"
+    if has_index:
+        return "index"
+    return "none"
 
 
 class FileSection(Enum):
@@ -68,11 +104,13 @@ class NodeParser:
         self.attribute_parser = AttributeParser()
         self.result: apx_base.Result | None = None
         self.upgrade_report: UpgradeReport | None = None
+        self.type_reference_style: TypeRefStyle = "none"
 
     def _parse_text_unfinalized(self, apx_text: str) -> apx_model.Node:
         """Parse APX text into an unfinalized model Node and populate ``self.state``."""
         self.state = NodeParseState()
         self.upgrade_report = None
+        self.type_reference_style = "none"
         result = apx_base.Result.NO_ERROR
         for line in apx_text.splitlines():
             self.state.line_number += 1
@@ -89,6 +127,7 @@ class NodeParser:
         if self.state.node is None:
             self.result = apx_base.Result.PARSE_ERROR
             raise ParseError("No APX node found in text", line_number=self.state.line_number)
+        self.type_reference_style = _detect_type_reference_style(self.state.node)
         return self.state.node
 
     def _prepare_type_elements(self, node: apx_model.Node) -> None:
@@ -271,6 +310,7 @@ class NodeParser:
                 )
 
         # 4. Finalize
+        self.type_reference_style = _detect_type_reference_style(self.state.node)
         self.result = self.state.node.finalize(sort=sort)
         if self.result != apx_base.Result.NO_ERROR:
             raise ParseError(
