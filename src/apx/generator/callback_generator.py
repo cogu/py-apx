@@ -15,7 +15,15 @@ from apx.generator.config import (
     make_section_banner,
 )
 from apx.generator.type_generator import make_include_guard
-from apx.generator.type_model import ResolvedScalarPort, ResolvedStaticNode
+from apx.generator.type_model import (
+    DynamicArrayTypeInfo,
+    FixedArrayTypeInfo,
+    RecordTypeInfo,
+    ResolvedPort,
+    ResolvedStaticNode,
+    ScalarTypeInfo,
+    StringTypeInfo,
+)
 
 _C = cfile.CFactory()
 _C_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -82,7 +90,7 @@ class ResolvedCallbacks:
 
 def _resolve_port_callbacks(
     node_name: str,
-    ports: tuple[ResolvedScalarPort, ...],
+    ports: tuple[ResolvedPort, ...],
     spec: bool | Sequence[str] | Mapping[str, str],
     *,
     direction_label: str,
@@ -113,7 +121,7 @@ def _resolve_port_callbacks(
 
 def _resolve_count_callbacks(
     node_name: str,
-    ports: tuple[ResolvedScalarPort, ...],
+    ports: tuple[ResolvedPort, ...],
     spec: bool | str | Sequence[str] | Mapping[str, str],
     *,
     direction_label: str,
@@ -252,19 +260,14 @@ class CallbackHeaderGenerator:
 
         includes = _C.sequence()
         includes.extend(make_section_banner("INCLUDES"))
-        needs_types_hdr = self._types_header_name is not None and any(
-            port.c_type_name != port.wire_spec.c_type for port in active_req_ports
-        )
+        needs_types_hdr, needs_stdbool, needs_stdint = self._analyze_callback_includes(active_req_ports)
         if needs_types_hdr and self._types_header_name is not None:
             includes.append(_C.include_directive(self._types_header_name))
         includes.append(_C.include_directive("apx/error.h"))
         includes.append(_C.include_directive("apx/types.h"))
-        if any(port.c_type_name == "bool" for port in active_req_ports):
+        if needs_stdbool:
             includes.append(_C.include_directive("stdbool.h", sys=True))
-        if any(
-            port.c_type_name == port.wire_spec.c_type and port.wire_spec.c_type != "bool"
-            for port in active_req_ports
-        ):
+        if needs_stdint:
             includes.append(_C.include_directive("stdint.h", sys=True))
 
         body = _C.sequence()
@@ -274,8 +277,7 @@ class CallbackHeaderGenerator:
             for port in self._resolved.require_ports:
                 cbk_name = self._callbacks.require_port_callbacks.get(port.port_id)
                 if cbk_name is not None:
-                    fn = _C.function(cbk_name, "void", params=[_C.variable("val", port.c_type_name)])
-                    body.append(_C.declaration_statement(fn))
+                    body.append(_C.declaration_statement(self._make_data_callback_function(cbk_name, port)))
                 else:
                     body.append(
                         _C.line_comment(
@@ -306,6 +308,60 @@ class CallbackHeaderGenerator:
         ])
         doc.extend(_C.header_guard(guard, body, extern_c=True, includes=includes))
         return doc
+
+    def _analyze_callback_includes(self, active_req_ports: list[ResolvedPort]) -> tuple[bool, bool, bool]:
+        needs_types = False
+        needs_stdbool = False
+        needs_stdint = False
+        for port in active_req_ports:
+            vt = port.value_type
+            if isinstance(vt, ScalarTypeInfo):
+                if vt.c_type_name != vt.wire_spec.c_type:
+                    needs_types = True
+                elif vt.wire_spec.c_type == "bool":
+                    needs_stdbool = True
+                else:
+                    needs_stdint = True
+            elif isinstance(vt, FixedArrayTypeInfo):
+                if isinstance(vt.elem_type, RecordTypeInfo):
+                    needs_types = True
+                elif vt.elem_type.c_type_name != vt.elem_type.wire_spec.c_type:
+                    needs_types = True
+                elif vt.elem_type.wire_spec.c_type == "bool":
+                    needs_stdbool = True
+                else:
+                    needs_stdint = True
+            elif isinstance(vt, DynamicArrayTypeInfo):
+                if vt.pointer_style:
+                    needs_stdint = True
+                    if self._types_header_name is not None:
+                        needs_types = True
+                else:
+                    needs_types = True
+            elif isinstance(vt, RecordTypeInfo):
+                needs_types = True
+        return (needs_types and self._types_header_name is not None), needs_stdbool, needs_stdint
+
+    def _make_data_callback_function(self, cbk_name: str, port: ResolvedPort) -> cfile.core.Function:
+        vt = port.value_type
+        if isinstance(vt, ScalarTypeInfo):
+            params = [_C.variable("val", vt.c_type_name)]
+        elif isinstance(vt, StringTypeInfo):
+            params = [_C.variable("val", _C.type("char", const=True), pointer=True)]
+        elif isinstance(vt, FixedArrayTypeInfo):
+            params = [_C.variable("val", _C.type(vt.elem_type.c_type_name, const=True), pointer=True)]
+        elif isinstance(vt, DynamicArrayTypeInfo):
+            if vt.pointer_style:
+                params = [
+                    _C.variable("data", _C.type("uint8_t", const=True), pointer=True),
+                    _C.variable("length", vt.length_prefix.c_type),
+                ]
+            else:
+                assert vt.c_type_name is not None
+                params = [_C.variable("val", _C.type(vt.c_type_name, const=True), pointer=True)]
+        else:
+            params = [_C.variable("val", _C.type(vt.c_type_name, const=True), pointer=True)]
+        return _C.function(cbk_name, "void", params=params)
 
     def _append_count_prototypes(self, body: cfile.core.Sequence) -> None:
         if self._callbacks.provide_count_node_wide is not None:

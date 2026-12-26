@@ -10,6 +10,20 @@ from apx.generator.callback_generator import (
     ResolvedCallbacks,
     resolve_callbacks,
 )
+from apx.generator.codec_generator import (
+    analyze_source_includes,
+    build_dispatch_wrapper_definition,
+    build_read_definition,
+    build_unpack_helper_definition,
+    build_write_definition,
+    length_macro,
+    make_read_function,
+    make_unpack_helper_function,
+    make_write_function,
+    offset_macro,
+    port_id_macro,
+    port_needs_unpack_helper,
+)
 from apx.generator.config import (
     GeneratedFiles,
     GeneratorConfig,
@@ -19,10 +33,11 @@ from apx.generator.config import (
 )
 from apx.generator.type_generator import TypeHeaderGenerator, make_include_guard
 from apx.generator.type_model import (
-    LimitMacros,
     NodeInput,
-    ResolvedScalarPort,
+    RecordTypeInfo,
+    ResolvedPort,
     ResolvedStaticNode,
+    ScalarTypeInfo,
     build_shared_types_model,
     build_static_node_model,
 )
@@ -32,48 +47,31 @@ _CLIENT_STRUCT = _C.struct("apx_client_tag")
 _NODE_INST_STRUCT = _C.struct("apx_node_instance_tag")
 
 
-def _port_id_macro(node_name: str, port: ResolvedScalarPort) -> str:
-    direction = "PROVIDE" if port.is_provide else "REQUIRE"
-    return f"APX_{node_name.upper()}_{direction}_PORT_{port.name.upper()}"
+def _format_init_value(val: object) -> str:
+    if isinstance(val, bool):
+        return "true" if val else "false"
+    if isinstance(val, str):
+        escaped = val.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+    if isinstance(val, (bytes, bytearray)):
+        if not val:
+            return "{}"
+        return "{" + ",".join(f"0x{b:02X}" for b in val) + "}"
+    if isinstance(val, list):
+        return "{" + ",".join(_format_init_value(item) for item in val) + "}"
+    if isinstance(val, dict):
+        return "{" + ",".join(_format_init_value(v) for v in val.values()) + "}"
+    return str(val)
 
 
-def _offset_macro(port: ResolvedScalarPort) -> str:
-    prefix = "TX" if port.is_provide else "RX"
-    return f"APX_{prefix}_OFFSET_{port.name.upper()}"
-
-
-def _length_macro(port: ResolvedScalarPort) -> str:
-    prefix = "TX" if port.is_provide else "RX"
-    return f"APX_{prefix}_LEN_{port.name.upper()}"
-
-
-def _build_range_condition(var_name: str, limits: LimitMacros) -> str:
-    checks: list[str] = []
-    if limits.check_lower:
-        checks.append(f"({var_name} < {limits.lower_macro})")
-    if limits.check_upper:
-        checks.append(f"({var_name} > {limits.upper_macro})")
-    if len(checks) == 1:
-        return checks[0].strip("()")
-    return " || ".join(checks)
-
-
-def _zero_init_literal(port: ResolvedScalarPort) -> str:
-    if port.wire_spec.c_type == "bool":
-        return "false"
-    if not port.wire_spec.is_signed:
-        return "0ULL" if port.wire_spec.wire_size == 8 else "0u"
-    return "0LL" if port.wire_spec.wire_size == 8 else "0"
-
-
-def _format_init_comment(port: ResolvedScalarPort) -> str:
+def _format_init_comment(port: ResolvedPort) -> str:
     init_val = port.port_instance.model_port.proper_init_value
     if init_val is None:
         return port.name
-    if port.wire_spec.c_type == "bool":
+    if isinstance(port.value_type, ScalarTypeInfo) and port.value_type.wire_spec.c_type == "bool":
         bool_str = "true" if init_val else "false"
         return f"{port.name} := {bool_str}"
-    return f"{port.name} := {init_val}"
+    return f"{port.name} := {_format_init_value(init_val)}"
 
 
 class NodeGenerator:
@@ -361,7 +359,7 @@ class NodeGenerator:
     def _make_port_count_functions(
         self,
         node_name: str,
-        port: ResolvedScalarPort,
+        port: ResolvedPort,
     ) -> tuple[cfile.core.Function, cfile.core.Function]:
         is_conn_fn = _C.function(f"ApxNode_IsConnected_{node_name}_{port.name}", "bool")
         get_cnt_fn = _C.function(
@@ -370,33 +368,7 @@ class NodeGenerator:
         )
         return is_conn_fn, get_cnt_fn
 
-    def _make_write_function(self, node_name: str, port: ResolvedScalarPort) -> cfile.core.Function:
-        return _C.function(
-            f"ApxNode_Write_{node_name}_{port.name}",
-            "apx_error_t",
-            params=[_C.variable("val", port.c_type_name)],
-        )
-
-    def _make_read_function(self, node_name: str, port: ResolvedScalarPort) -> cfile.core.Function:
-        return _C.function(
-            f"ApxNode_Read_{node_name}_{port.name}",
-            "apx_error_t",
-            params=[_C.variable("val", port.c_type_name, pointer=True)],
-        )
-
-    def _make_unpack_helper_function(self, port: ResolvedScalarPort) -> cfile.core.Function:
-        return _C.function(
-            f"unpack_{port.name}",
-            "apx_error_t",
-            static=True,
-            params=[
-                _C.variable("buf", _C.type("uint8_t", const=True), pointer=True),
-                _C.variable("size", "apx_size_t"),
-                _C.variable("val", port.c_type_name, pointer=True),
-            ],
-        )
-
-    def _make_dispatch_wrapper_function(self, port: ResolvedScalarPort) -> cfile.core.Function:
+    def _make_dispatch_wrapper_function(self, port: ResolvedPort) -> cfile.core.Function:
         return _C.function(
             f"on_require_port_{port.name}_written",
             "void",
@@ -447,7 +419,7 @@ class NodeGenerator:
         if all_ports:
             body.append(_C.blank())
             for port in all_ports:
-                body.append(_C.define_directive(_port_id_macro(node_name, port), f"((apx_port_id_t){port.port_id}u)"))
+                body.append(_C.define_directive(port_id_macro(node_name, port), f"((apx_port_id_t){port.port_id}u)"))
 
         body.append(_C.blank())
         body.extend(make_section_banner("PUBLIC FUNCTION PROTOTYPES"))
@@ -463,9 +435,9 @@ class NodeGenerator:
         if all_ports:
             body.append(_C.blank())
             for port in resolved.provide_ports:
-                body.append(_C.declaration_statement(self._make_write_function(node_name, port)))
+                body.append(_C.declaration_statement(make_write_function(node_name, port)))
             for port in resolved.require_ports:
-                body.append(_C.declaration_statement(self._make_read_function(node_name, port)))
+                body.append(_C.declaration_statement(make_read_function(node_name, port)))
 
         doc = _C.sequence([
             make_file_header(
@@ -485,10 +457,15 @@ class NodeGenerator:
         callbacks: ResolvedCallbacks,
     ) -> cfile.core.Sequence:
         for port in (*resolved.provide_ports, *resolved.require_ports):
-            if not port.is_scalar:
+            if isinstance(port.value_type, RecordTypeInfo):
                 raise NotImplementedError(
-                    f"Port '{port.name}': arrays, strings, and records are not yet supported in py-apx"
+                    f"Port '{port.name}': records are not yet supported in py-apx"
                 )
+        inc_flags = analyze_source_includes(
+            resolved,
+            has_any_callback=callbacks.has_any_callback,
+            stack_buffer_limit=self._config.stack_buffer_limit,
+        )
         code = _C.sequence([
             make_file_header(
                 source_name,
@@ -503,10 +480,16 @@ class NodeGenerator:
         code.append(_C.include_directive(header_name))
         if callbacks.has_any_callback:
             code.append(_C.include_directive(callbacks.cbk_header_name))
+        if inc_flags.needs_utf8:
+            code.append(_C.include_directive("adt_utf8.h"))
         code.append(_C.include_directive("apx/static_node.h"))
+        if inc_flags.needs_bstr:
+            code.append(_C.include_directive("bstr.h"))
         code.append(_C.include_directive("pack.h"))
         code.append(_C.include_directive("stddef.h", sys=True))
-        if callbacks.has_any_callback:
+        if inc_flags.needs_stdlib_h:
+            code.append(_C.include_directive("stdlib.h", sys=True))
+        if inc_flags.needs_string_h:
             code.append(_C.include_directive("string.h", sys=True))
         code.append(_C.blank())
 
@@ -514,12 +497,13 @@ class NodeGenerator:
         self._append_private_constants(code, resolved)
 
         # PRIVATE FUNCTION PROTOTYPES
-        has_private_fns = bool(resolved.require_ports) or callbacks.has_any_callback
+        unpack_ports = [port for port in resolved.require_ports if port_needs_unpack_helper(port)]
+        has_private_fns = bool(unpack_ports) or callbacks.has_any_callback
         if has_private_fns:
             code.append(_C.blank())
             code.extend(make_section_banner("PRIVATE FUNCTION PROTOTYPES"))
-            for port in resolved.require_ports:
-                code.append(_C.declaration_statement(self._make_unpack_helper_function(port)))
+            for port in unpack_ports:
+                code.append(_C.declaration_statement(make_unpack_helper_function(port)))
             for port in resolved.require_ports:
                 if port.port_id in callbacks.require_port_callbacks:
                     code.append(_C.declaration_statement(self._make_dispatch_wrapper_function(port)))
@@ -558,25 +542,31 @@ class NodeGenerator:
 
         for port in resolved.provide_ports:
             code.append(_C.blank())
-            code.append(_C.define_directive(_offset_macro(port), f"{port.port_instance.data_offset}u"))
-            code.append(_C.define_directive(_length_macro(port), f"{port.port_instance.data_size}u"))
+            code.append(_C.define_directive(offset_macro(port), f"{port.data_offset}u"))
+            code.append(_C.define_directive(length_macro(port), f"{port.data_size}u"))
 
         for port in resolved.require_ports:
             code.append(_C.blank())
-            code.append(_C.define_directive(_offset_macro(port), f"{port.port_instance.data_offset}u"))
-            code.append(_C.define_directive(_length_macro(port), f"{port.port_instance.data_size}u"))
+            code.append(_C.define_directive(offset_macro(port), f"{port.data_offset}u"))
+            code.append(_C.define_directive(length_macro(port), f"{port.data_size}u"))
 
     def _build_init_data_initializer(
         self,
-        ports: tuple[ResolvedScalarPort, ...],
+        ports: tuple[ResolvedPort, ...],
         raw_buffer: bytes,
     ) -> cfile.core.Initializer:
         init_arr = _C.array_initializer()
         for port in ports:
-            start = port.port_instance.data_offset
-            end = start + port.port_instance.data_size
-            hex_bytes = [f"0x{b:02X}u" for b in raw_buffer[start:end]]
-            init_arr.add_row(hex_bytes, comment=_format_init_comment(port))
+            start = port.data_offset
+            end = start + port.data_size
+            chunk_bytes = raw_buffer[start:end]
+            comment = _format_init_comment(port)
+            if len(chunk_bytes) <= 16:
+                init_arr.add_row([f"0x{b:02X}u" for b in chunk_bytes], comment=comment)
+            else:
+                for pos in range(0, len(chunk_bytes), 16):
+                    row_bytes = [f"0x{b:02X}u" for b in chunk_bytes[pos:pos + 16]]
+                    init_arr.add_row(row_bytes, comment=comment if pos == 0 else None)
         return init_arr
 
     def _append_private_variables(
@@ -632,7 +622,7 @@ class NodeGenerator:
                 static=True,
                 array="APX_NUM_REQUIRE_PORTS + 1u",
             )
-            offset_items = [_offset_macro(p) for p in resolved.require_ports] + ["APX_IN_PORT_DATA_LEN"]
+            offset_items = [offset_macro(p) for p in resolved.require_ports] + ["APX_IN_PORT_DATA_LEN"]
             code.append(_C.declaration_statement(off_var, _C.array_initializer(offset_items)))
 
         if callbacks.has_require_dispatch:
@@ -754,17 +744,21 @@ class NodeGenerator:
 
         for port in resolved.provide_ports:
             code.append(_C.blank())
-            code.append(self._build_write_definition(node_name, port))
+            code.append(
+                build_write_definition(node_name, port, stack_buffer_limit=self._config.stack_buffer_limit)
+            )
 
         for port in resolved.require_ports:
             code.append(_C.blank())
-            code.append(self._build_read_definition(node_name, port))
+            code.append(
+                build_read_definition(node_name, port, stack_buffer_limit=self._config.stack_buffer_limit)
+            )
 
     def _append_port_count_definitions(
         self,
         code: cfile.core.Sequence,
         node_name: str,
-        port: ResolvedScalarPort,
+        port: ResolvedPort,
     ) -> None:
         port_is_conn_fn, port_get_cnt_fn = self._make_port_count_functions(node_name, port)
         runtime_cnt_fn = (
@@ -786,76 +780,10 @@ class NodeGenerator:
             _C.declaration(
                 port_get_cnt_fn,
                 _C.sequence([
-                    _C.return_statement(_C.fn_call(runtime_cnt_fn, ["m_node", _port_id_macro(node_name, port)])),
+                    _C.return_statement(_C.fn_call(runtime_cnt_fn, ["m_node", port_id_macro(node_name, port)])),
                 ]),
             )
         )
-
-    def _build_write_definition(
-        self,
-        node_name: str,
-        port: ResolvedScalarPort,
-    ) -> cfile.core.Declaration:
-        fn = self._make_write_function(node_name, port)
-        len_macro = _length_macro(port)
-        off_macro = _offset_macro(port)
-
-        body = _C.sequence([
-            _C.if_statement("m_node == NULL", _C.sequence([_C.return_statement("APX_NULL_PTR_ERROR")])),
-        ])
-        if port.limits is not None and port.limits.needs_runtime_check:
-            body.append(
-                _C.if_statement(
-                    _build_range_condition("val", port.limits),
-                    _C.sequence([_C.return_statement("APX_VALUE_RANGE_ERROR")]),
-                )
-            )
-
-        buf_var = _C.variable("buf", "uint8_t", array=len_macro)
-        body.append(_C.declaration_statement(buf_var))
-        if port.wire_spec.c_type == "bool":
-            body.append(_C.statement(_C.assignment("buf[0]", "val ? 1u : 0u")))
-        elif port.wire_spec.pack_fn is None:
-            body.append(_C.statement(_C.assignment("buf[0]", "val")))
-        else:
-            body.append(_C.statement(_C.fn_call(port.wire_spec.pack_fn, ["&buf[0]", "val"])))
-
-        body.append(
-            _C.return_statement(
-                _C.fn_call(
-                    "apx_static_node_write_provide_data",
-                    ["m_node", off_macro, "&buf[0]", "sizeof(buf)"],
-                )
-            )
-        )
-        return _C.declaration(fn, body)
-
-    def _build_read_definition(
-        self,
-        node_name: str,
-        port: ResolvedScalarPort,
-    ) -> cfile.core.Declaration:
-        fn = self._make_read_function(node_name, port)
-        len_macro = _length_macro(port)
-        off_macro = _offset_macro(port)
-        buf_var = _C.variable("buf", "uint8_t", array=len_macro)
-        rc_var = _C.variable("rc", "apx_error_t", const=True)
-
-        body = _C.sequence([
-            _C.if_statement("val == NULL", _C.sequence([_C.return_statement("APX_INVALID_ARGUMENT_ERROR")])),
-            _C.if_statement("m_node == NULL", _C.sequence([_C.return_statement("APX_NULL_PTR_ERROR")])),
-            _C.declaration_statement(buf_var),
-            _C.declaration_statement(
-                rc_var,
-                _C.fn_call(
-                    "apx_static_node_read_require_data",
-                    ["m_node", off_macro, "&buf[0]", "sizeof(buf)"],
-                ),
-            ),
-            _C.if_statement("rc != APX_NO_ERROR", _C.sequence([_C.return_statement("rc")])),
-            _C.return_statement(_C.fn_call(f"unpack_{port.name}", ["&buf[0]", "sizeof(buf)", "val"])),
-        ])
-        return _C.declaration(fn, body)
 
     def _append_private_functions(
         self,
@@ -866,9 +794,11 @@ class NodeGenerator:
         code.extend(make_section_banner("PRIVATE FUNCTIONS"))
         emitted_any = False
         for port in resolved.require_ports:
+            if not port_needs_unpack_helper(port):
+                continue
             if emitted_any:
                 code.append(_C.blank())
-            code.append(self._build_unpack_helper_definition(port))
+            code.append(build_unpack_helper_definition(port))
             emitted_any = True
 
         for port in resolved.require_ports:
@@ -876,7 +806,15 @@ class NodeGenerator:
             if cbk_name is not None:
                 if emitted_any:
                     code.append(_C.blank())
-                code.append(self._build_dispatch_wrapper_definition(resolved.name, port, cbk_name, callbacks))
+                code.append(
+                    build_dispatch_wrapper_definition(
+                        self._make_dispatch_wrapper_function(port),
+                        resolved.name,
+                        port,
+                        cbk_name,
+                        callbacks.on_read_error_cbk,
+                    )
+                )
                 emitted_any = True
 
         if callbacks.has_provide_count_handler:
@@ -906,39 +844,11 @@ class NodeGenerator:
                 )
             )
 
-    def _build_dispatch_wrapper_definition(
-        self,
-        node_name: str,
-        port: ResolvedScalarPort,
-        cbk_name: str,
-        callbacks: ResolvedCallbacks,
-    ) -> cfile.core.Declaration:
-        fn = self._make_dispatch_wrapper_function(port)
-        val_var = _C.variable("val", port.c_type_name)
-        rc_var = _C.variable("rc", "apx_error_t", const=True)
-        if_stmt = _C.if_statement(
-            "rc == APX_NO_ERROR",
-            _C.sequence([_C.statement(_C.fn_call(cbk_name, ["val"]))]),
-        )
-        if callbacks.on_read_error_cbk is not None:
-            if_stmt.else_branch(
-                _C.sequence([
-                    _C.statement(_C.fn_call(callbacks.on_read_error_cbk, [_port_id_macro(node_name, port), "rc"]))
-                ])
-            )
-        body = _C.sequence([
-            _C.statement("(void)arg"),
-            _C.declaration_statement(val_var, _zero_init_literal(port)),
-            _C.declaration_statement(rc_var, _C.fn_call(f"unpack_{port.name}", ["data", "size", "&val"])),
-            if_stmt,
-        ])
-        return _C.declaration(fn, body)
-
     def _build_count_handler_definition(  # pylint: disable=too-many-arguments, too-many-positional-arguments
         self,
         node_name: str,
         direction: str,
-        ports: tuple[ResolvedScalarPort, ...],
+        ports: tuple[ResolvedPort, ...],
         per_port_map: dict[int, str],
         node_wide_cbk: str | None,
     ) -> cfile.core.Declaration:
@@ -959,14 +869,14 @@ class NodeGenerator:
                 port = active_ports[0]
                 loop_body.append(
                     _C.if_statement(
-                        f"port_id == {_port_id_macro(node_name, port)}",
+                        f"port_id == {port_id_macro(node_name, port)}",
                         _C.sequence([_C.statement(_C.fn_call(per_port_map[port.port_id], ["count"]))]),
                     )
                 )
             else:
                 cases = _C.sequence()
                 for port in active_ports:
-                    cases.append(_C.switch_label(_port_id_macro(node_name, port)))
+                    cases.append(_C.switch_label(port_id_macro(node_name, port)))
                     cases.append(_C.statement(_C.fn_call(per_port_map[port.port_id], ["count"])))
                     cases.append(_C.break_statement())
                 cases.append(_C.switch_default())
@@ -977,36 +887,4 @@ class NodeGenerator:
             _C.statement("(void)arg"),
             _C.for_loop("apx_size_t i = 0u", "i < num_ports", "++i", loop_body),
         ])
-        return _C.declaration(fn, body)
-
-    def _build_unpack_helper_definition(self, port: ResolvedScalarPort) -> cfile.core.Declaration:
-        fn = self._make_unpack_helper_function(port)
-        len_macro = _length_macro(port)
-        if port.wire_spec.c_type == "bool":
-            unpack_expr = "(buf[0] != 0u)"
-        elif port.wire_spec.unpack_fn is None:
-            unpack_expr = "buf[0]"
-        else:
-            unpack_expr = f"{port.wire_spec.unpack_fn}(&buf[0])"
-
-        body = _C.sequence([
-            _C.if_statement(
-                f"(buf == NULL) || (val == NULL) || (size < {len_macro})",
-                _C.sequence([_C.return_statement("APX_INVALID_ARGUMENT_ERROR")]),
-            ),
-        ])
-        if port.limits is not None and port.limits.needs_runtime_check:
-            parsed_var = _C.variable("parsed", port.c_type_name, const=True)
-            body.append(_C.declaration_statement(parsed_var, unpack_expr))
-            body.append(
-                _C.if_statement(
-                    _build_range_condition("parsed", port.limits),
-                    _C.sequence([_C.return_statement("APX_VALUE_RANGE_ERROR")]),
-                )
-            )
-            body.append(_C.statement(_C.assignment("*val", "parsed")))
-        else:
-            body.append(_C.statement(_C.assignment("*val", unpack_expr)))
-
-        body.append(_C.return_statement("APX_NO_ERROR"))
         return _C.declaration(fn, body)

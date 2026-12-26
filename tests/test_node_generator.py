@@ -15,6 +15,7 @@ _CC_BIN = shutil.which("cc")
 
 _STATIC_RUNTIME_STUB_C = """\
 #include "apx/static_node.h"
+#include <stdlib.h>
 #include <string.h>
 
 struct apx_client_tag
@@ -27,10 +28,10 @@ struct apx_node_instance_tag
   apx_static_node_desc_t const *desc;
   apx_static_node_handlers_t handlers;
   bool has_handlers;
-  uint8_t out_buf[64];
-  uint8_t in_buf[64];
-  apx_port_count_t out_cnt[16];
-  apx_port_count_t in_cnt[16];
+  uint8_t *out_buf;
+  uint8_t *in_buf;
+  apx_port_count_t out_cnt[32];
+  apx_port_count_t in_cnt[32];
   bool connected;
 };
 
@@ -50,10 +51,14 @@ apx_error_t apx_client_attach_static_node(
   {
     return APX_INVALID_ARGUMENT_ERROR;
   }
-  if ((desc->num_require_ports == 0u) && ((desc->require_data_size > 0u) || (desc->require_port_offsets_u16 != NULL)))
+  if ((desc->num_require_ports == 0u) &&
+      ((desc->require_data_size > 0u) || (desc->require_port_offsets_u16 != NULL) ||
+       (desc->require_port_offsets_u32 != NULL)))
   {
     return APX_INVALID_ARGUMENT_ERROR;
   }
+  free(g_inst.out_buf);
+  free(g_inst.in_buf);
   memset(&g_inst, 0, sizeof(g_inst));
   g_inst.desc = desc;
   if (handlers != NULL)
@@ -62,13 +67,21 @@ apx_error_t apx_client_attach_static_node(
     g_inst.has_handlers = true;
   }
   g_inst.connected = true;
-  if ((desc->provide_init_data != NULL) && (desc->provide_data_size > 0u))
+  if (desc->provide_data_size > 0u)
   {
-    memcpy(&g_inst.out_buf[0], desc->provide_init_data, desc->provide_data_size);
+    g_inst.out_buf = (uint8_t *)calloc(1u, desc->provide_data_size);
+    if (desc->provide_init_data != NULL)
+    {
+      memcpy(g_inst.out_buf, desc->provide_init_data, desc->provide_data_size);
+    }
   }
-  if ((desc->require_init_data != NULL) && (desc->require_data_size > 0u))
+  if (desc->require_data_size > 0u)
   {
-    memcpy(&g_inst.in_buf[0], desc->require_init_data, desc->require_data_size);
+    g_inst.in_buf = (uint8_t *)calloc(1u, desc->require_data_size);
+    if (desc->require_init_data != NULL)
+    {
+      memcpy(g_inst.in_buf, desc->require_init_data, desc->require_data_size);
+    }
   }
   *out_node = &g_inst;
   return APX_NO_ERROR;
@@ -77,7 +90,7 @@ apx_error_t apx_client_attach_static_node(
 apx_error_t apx_static_node_read_require_data(
   struct apx_node_instance_tag const *self, apx_size_t offset, uint8_t *dest, apx_size_t size)
 {
-  if ((self == NULL) || (dest == NULL) || ((offset + size) > self->desc->require_data_size))
+  if ((self == NULL) || (dest == NULL) || (self->in_buf == NULL) || ((offset + size) > self->desc->require_data_size))
   {
     return APX_INVALID_ARGUMENT_ERROR;
   }
@@ -88,7 +101,7 @@ apx_error_t apx_static_node_read_require_data(
 apx_error_t apx_static_node_write_provide_data(
   struct apx_node_instance_tag *self, apx_size_t offset, uint8_t const *src, apx_size_t size)
 {
-  if ((self == NULL) || (src == NULL) || ((offset + size) > self->desc->provide_data_size))
+  if ((self == NULL) || (src == NULL) || (self->out_buf == NULL) || ((offset + size) > self->desc->provide_data_size))
   {
     return APX_INVALID_ARGUMENT_ERROR;
   }
@@ -104,13 +117,13 @@ bool apx_static_node_is_connected(struct apx_node_instance_tag const *self)
 apx_port_count_t apx_static_node_get_provide_port_connection_count(
   struct apx_node_instance_tag const *self, apx_port_id_t port_id)
 {
-  return ((self != NULL) && (port_id < 16u)) ? self->out_cnt[port_id] : 0u;
+  return ((self != NULL) && (port_id < 32u)) ? self->out_cnt[port_id] : 0u;
 }
 
 apx_port_count_t apx_static_node_get_require_port_connection_count(
   struct apx_node_instance_tag const *self, apx_port_id_t port_id)
 {
-  return ((self != NULL) && (port_id < 16u)) ? self->in_cnt[port_id] : 0u;
+  return ((self != NULL) && (port_id < 32u)) ? self->in_cnt[port_id] : 0u;
 }
 """
 
@@ -623,17 +636,10 @@ class TestNodeGeneratorLayoutAndRendering(unittest.TestCase):
         with self.assertRaisesRegex(NotImplementedError, "queued ports.*not yet supported in py-apx"):
             gen.render_strings(queued)
 
-        arr_node = apx.Node("ArrNode")
-        arr_node.append(apx.ProvidePort("Payload", "B[4]"))
-        with self.assertRaisesRegex(
-            NotImplementedError, "arrays, strings, and records are not yet supported in py-apx"
-        ):
-            gen.render_strings(arr_node)
-
         rec_node = apx.Node("RecNode")
         rec_node.append(apx.ProvidePort("Coord", '{"X"s"Y"s}'))
         with self.assertRaisesRegex(
-            NotImplementedError, "arrays, strings, and records are not yet supported in py-apx"
+            NotImplementedError, "records are not yet supported in py-apx"
         ):
             gen.render_strings(rec_node)
 
@@ -1116,6 +1122,340 @@ int main(void)
                 encoding="utf-8",
             )
             self._compile_object(inc_dir, check_c, root / "check_types.o")
+
+    def test_strings_and_arrays_compile_and_execute_end_to_end(self) -> None:
+        assert _CC_BIN is not None
+        prov_idl = (
+            "APX/1.3\n"
+            'N"ArrProv"\n'
+            'T"CanId_t"B[4]\n'
+            'T"Blob_t"B[8*]\n'
+            'T"Vin_t"a[8]\n'
+            'T"Station_t"A[12]\n'
+            'T"Tag_t"a[10*]\n'
+            'T"Status_t"A[16*]\n'
+            'T"Wheels_t"S(0,5000)[4]\n'
+            'T"Samples_t"s(-500,500)[6*]\n'
+            'P"CanId"T["CanId_t"]\n'
+            'P"Blob"T["Blob_t"]:={}\n'
+            'P"Vin"T["Vin_t"]:="YV100000"\n'
+            'P"Station"T["Station_t"]:="Idle"\n'
+            'P"Tag"T["Tag_t"]:=""\n'
+            'P"Status"T["Status_t"]:=""\n'
+            'P"Wheels"T["Wheels_t"]:={0,0,0,0}\n'
+            'P"Samples"T["Samples_t"]:={}\n'
+        )
+        cons_idl = prov_idl.replace('N"ArrProv"', 'N"ArrCons"').replace('\nP"', '\nR"')
+
+        harness_c = """\
+#include "ApxNode_ArrProv.h"
+#include "ApxNode_ArrCons.h"
+#include "ApxNode_ArrCons_Cbk.h"
+#include <string.h>
+
+static int g_status_cbk_calls = 0;
+static char g_last_status[STATUS_MAX_LEN + 1u];
+static int g_err_calls = 0;
+static apx_error_t g_last_err = APX_NO_ERROR;
+
+void ArrCons_Status_Cbk(char const *val)
+{
+  ++g_status_cbk_calls;
+  strncpy(g_last_status, val, sizeof(g_last_status) - 1u);
+  g_last_status[sizeof(g_last_status) - 1u] = '\\0';
+}
+void ArrCons_OnReadError_Cbk(apx_port_id_t port_id, apx_error_t error)
+{
+  (void)port_id;
+  ++g_err_calls;
+  g_last_err = error;
+}
+
+int main(void)
+{
+  struct apx_client_tag client = {0};
+  if (ApxNode_Attach_ArrProv(&client) != APX_NO_ERROR) return 1;
+  struct apx_node_instance_tag *pi = ApxNode_GetNodeInstance_ArrProv();
+
+  /* Write valid strings, arrays, dynamic byte blob, and bounded scalar arrays */
+  uint8_t const can_id[CAN_ID_LEN] = {0x12u, 0x34u, 0x56u, 0x78u};
+  if (ApxNode_Write_ArrProv_CanId(can_id) != APX_NO_ERROR) return 2;
+
+  Blob_t blob = {3u, {0xAAu, 0xBBu, 0xCCu}};
+  if (ApxNode_Write_ArrProv_Blob(&blob) != APX_NO_ERROR) return 3;
+  Blob_t bad_blob = {9u, {0u}};
+  if (ApxNode_Write_ArrProv_Blob(&bad_blob) != APX_VALUE_LENGTH_ERROR) return 4;
+
+  if (ApxNode_Write_ArrProv_Vin("YV1234567") != APX_VALUE_LENGTH_ERROR) return 5;
+  if (ApxNode_Write_ArrProv_Vin("YV123") != APX_NO_ERROR) return 6;
+
+  /* Invalid UTF-8 rejected on fixed and dynamic A strings */
+  char const bad_utf8[3] = {(char)0xC0, (char)0xAF, '\\0'};
+  if (ApxNode_Write_ArrProv_Station(bad_utf8) != APX_VALUE_CONVERSION_ERROR) return 7;
+  if (ApxNode_Write_ArrProv_Station("Goteborg") != APX_NO_ERROR) return 8;
+  if (ApxNode_Write_ArrProv_Tag("Driver1") != APX_NO_ERROR) return 9;
+  if (ApxNode_Write_ArrProv_Status(bad_utf8) != APX_VALUE_CONVERSION_ERROR) return 10;
+  if (ApxNode_Write_ArrProv_Status("OK\\xC3\\xA5") != APX_NO_ERROR) return 11;
+
+  WheelsElem_t const wheels_bad[WHEELS_LEN] = {0u, 5001u, 0u, 0u};
+  if (ApxNode_Write_ArrProv_Wheels(wheels_bad) != APX_VALUE_RANGE_ERROR) return 12;
+  WheelsElem_t const wheels_ok[WHEELS_LEN] = {100u, 200u, 300u, 400u};
+  if (ApxNode_Write_ArrProv_Wheels(wheels_ok) != APX_NO_ERROR) return 13;
+
+  Samples_t samples_bad = {2u, {-501, 0}};
+  if (ApxNode_Write_ArrProv_Samples(&samples_bad) != APX_VALUE_RANGE_ERROR) return 14;
+  Samples_t samples_ok = {3u, {-500, 0, 500}};
+  if (ApxNode_Write_ArrProv_Samples(&samples_ok) != APX_NO_ERROR) return 15;
+
+  /* Snapshot provider wire bytes before attaching consumer */
+  apx_size_t const wire_len = pi->desc->provide_data_size;
+  uint8_t *wire = (uint8_t *)malloc(wire_len);
+  memcpy(wire, pi->out_buf, wire_len);
+  ApxNode_Detach_ArrProv();
+
+  if (ApxNode_Attach_ArrCons(&client) != APX_NO_ERROR) return 16;
+  struct apx_node_instance_tag *ci = ApxNode_GetNodeInstance_ArrCons();
+  memcpy(ci->in_buf, wire, wire_len);
+
+  uint8_t out_can[CAN_ID_LEN] = {0u};
+  if (ApxNode_Read_ArrCons_CanId(out_can) != APX_NO_ERROR) return 17;
+  if (memcmp(out_can, can_id, CAN_ID_LEN) != 0) return 18;
+
+  Blob_t out_blob;
+  if (ApxNode_Read_ArrCons_Blob(&out_blob) != APX_NO_ERROR) return 19;
+  if ((out_blob.length != 3u) || (out_blob.data[2] != 0xCCu)) return 20;
+
+  Vin_t out_vin;
+  if (ApxNode_Read_ArrCons_Vin(out_vin) != APX_NO_ERROR) return 21;
+  if (strcmp(out_vin, "YV123") != 0) return 22;
+
+  Station_t out_station;
+  if (ApxNode_Read_ArrCons_Station(out_station) != APX_NO_ERROR) return 23;
+  if (strcmp(out_station, "Goteborg") != 0) return 24;
+
+  Tag_t out_tag;
+  if (ApxNode_Read_ArrCons_Tag(out_tag) != APX_NO_ERROR) return 25;
+  if (strcmp(out_tag, "Driver1") != 0) return 26;
+
+  WheelsElem_t out_wheels[WHEELS_LEN] = {0u};
+  if (ApxNode_Read_ArrCons_Wheels(out_wheels) != APX_NO_ERROR) return 27;
+  if ((out_wheels[0] != 100u) || (out_wheels[3] != 400u)) return 28;
+
+  Samples_t out_samples;
+  if (ApxNode_Read_ArrCons_Samples(&out_samples) != APX_NO_ERROR) return 29;
+  if ((out_samples.length != 3u) || (out_samples.elements[0] != -500) || (out_samples.elements[2] != 500)) return 30;
+
+  /* Dispatch callback for Status (valid UTF-8 then corrupted UTF-8) */
+  apx_size_t const status_off = ci->desc->require_port_offsets_u16[APX_ARRCONS_REQUIRE_PORT_STATUS];
+  apx_size_t const status_sz = ci->desc->require_port_offsets_u16[APX_ARRCONS_REQUIRE_PORT_STATUS + 1u] - status_off;
+  ci->handlers.require_port_dispatch[APX_ARRCONS_REQUIRE_PORT_STATUS](NULL, &ci->in_buf[status_off], status_sz);
+  if ((g_status_cbk_calls != 1) || (strcmp(g_last_status, "OK\\xC3\\xA5") != 0)) return 31;
+
+  uint8_t corrupt_status[17] = {2u, 0xFFu, 0xFEu};
+  ci->handlers.require_port_dispatch[APX_ARRCONS_REQUIRE_PORT_STATUS](NULL, corrupt_status, sizeof(corrupt_status));
+  if ((g_err_calls != 1) || (g_last_err != APX_VALUE_CONVERSION_ERROR)) return 32;
+
+  free(wire);
+  return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inc_dir = root / "include"
+            src_dir = root / "src"
+            prov_cfg = GeneratorConfig(
+                output_dir=root,
+                include_dir=inc_dir,
+                src_dir=src_dir,
+                types_header_name="SharedArr_Types.h",
+            )
+            cons_cfg = GeneratorConfig(
+                output_dir=root,
+                include_dir=inc_dir,
+                src_dir=src_dir,
+                types_header_name="SharedArr_Types.h",
+                callbacks=CallbackConfig(require_ports=["Status"], on_read_error=True),
+            )
+            prov_files = NodeGenerator(prov_cfg).generate(prov_idl)
+            cons_files = NodeGenerator(cons_cfg).generate(cons_idl)
+            TypeHeaderGenerator.from_nodes([prov_idl, cons_idl], "SharedArr_Types.h", config=prov_cfg).write_file(
+                inc_dir
+            )
+
+            stub_path = src_dir / "runtime_stub.c"
+            stub_path.write_text(_STATIC_RUNTIME_STUB_C + "\n" + harness_c, encoding="utf-8")
+            exe_path = root / "arr_harness"
+            cmd = [
+                _CC_BIN,
+                "-std=c99",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-Wpedantic",
+                f"-I{inc_dir}",
+                f"-I{_C_STUBS_INCLUDE}",
+                str(prov_files.node_source),
+                str(cons_files.node_source),
+                str(stub_path),
+                "-o",
+                str(exe_path),
+            ]
+            compile_proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(compile_proc.returncode, 0, f"String/Array build failed:\n{compile_proc.stderr}")
+            run_proc = subprocess.run([str(exe_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(run_proc.returncode, 0, f"String/Array harness exited with step {run_proc.returncode}")
+
+    def test_dynbytes_pointer_style_heap_and_32bit_offsets_execute(self) -> None:
+        assert _CC_BIN is not None
+        dyn_idl = (
+            "APX/1.3\n"
+            'N"DynBytes"\n'
+            'T"SmallBytes_t"B[128*]\n'
+            'T"UdsPayload_t"B[4095*]\n'
+            'T"LargeBytes_t"B[68000*]\n'
+            'P"SmallRsp"T["SmallBytes_t"]:={}\n'
+            'P"UdsRsp"T["UdsPayload_t"]:={}\n'
+            'P"LargeRsp"T["LargeBytes_t"]:={}\n'
+            'R"SmallRqst"T["SmallBytes_t"]:={}\n'
+            'R"UdsRqst"T["UdsPayload_t"]:={}\n'
+            'R"LargeRqst"T["LargeBytes_t"]:={}\n'
+        )
+        harness_c = """\
+#include "ApxNode_DynBytes.h"
+#include "ApxNode_DynBytes_Cbk.h"
+#include <string.h>
+
+static uint32_t g_large_cbk_len = 0u;
+static uint8_t g_large_first = 0u;
+static uint8_t g_large_last = 0u;
+static int g_err_calls = 0;
+static apx_error_t g_last_err = APX_NO_ERROR;
+
+void DynBytes_SmallRqst_Cbk(uint8_t const *data, uint8_t length) { (void)data; (void)length; }
+void DynBytes_UdsRqst_Cbk(uint8_t const *data, uint16_t length) { (void)data; (void)length; }
+void DynBytes_LargeRqst_Cbk(uint8_t const *data, uint32_t length)
+{
+  g_large_cbk_len = length;
+  if (length > 0u) { g_large_first = data[0]; g_large_last = data[length - 1u]; }
+}
+void DynBytes_ProvidePortConnectionCount_Cbk(apx_port_id_t port_id, apx_port_count_t count)
+{
+  (void)port_id; (void)count;
+}
+void DynBytes_RequirePortConnectionCount_Cbk(apx_port_id_t port_id, apx_port_count_t count)
+{
+  (void)port_id; (void)count;
+}
+void DynBytes_OnReadError_Cbk(apx_port_id_t port_id, apx_error_t error)
+{
+  (void)port_id;
+  ++g_err_calls;
+  g_last_err = error;
+}
+
+int main(void)
+{
+  struct apx_client_tag client = {0};
+  if (ApxNode_Attach_DynBytes(&client) != APX_NO_ERROR) return 1;
+  struct apx_node_instance_tag *inst = ApxNode_GetNodeInstance_DynBytes();
+
+  /* Must use 32-bit offset table (> 64 KiB) and NULL zero-init pointers */
+  if (inst->desc->require_port_offsets_u16 != NULL) return 2;
+  if (inst->desc->require_port_offsets_u32 == NULL) return 3;
+  if (inst->desc->provide_init_data != NULL) return 4;
+  if (inst->desc->require_init_data != NULL) return 5;
+
+  /* Test 1-byte, 2-byte LE, and 4-byte LE dynamic writes & length rejection */
+  uint8_t const small_in[4] = {1u, 2u, 3u, 4u};
+  if (ApxNode_Write_DynBytes_SmallRsp(small_in, 129u) != APX_VALUE_LENGTH_ERROR) return 6;
+  if (ApxNode_Write_DynBytes_SmallRsp(small_in, 4u) != APX_NO_ERROR) return 7;
+
+  uint8_t uds_in[300];
+  memset(uds_in, 0x5Au, sizeof(uds_in));
+  if (ApxNode_Write_DynBytes_UdsRsp(uds_in, 4096u) != APX_VALUE_LENGTH_ERROR) return 8;
+  if (ApxNode_Write_DynBytes_UdsRsp(uds_in, 300u) != APX_NO_ERROR) return 9;
+
+  uint8_t *large_in = (uint8_t *)malloc(66000u);
+  memset(large_in, 0x33u, 66000u);
+  large_in[0] = 0x11u;
+  large_in[65999] = 0x99u;
+  if (ApxNode_Write_DynBytes_LargeRsp(large_in, 68001u) != APX_VALUE_LENGTH_ERROR) return 10;
+  if (ApxNode_Write_DynBytes_LargeRsp(large_in, 66000u) != APX_NO_ERROR) return 11;
+
+  /* Copy out_buf -> in_buf (ports are sorted identically by name prefix: Large, Small, Uds) */
+  memcpy(inst->in_buf, inst->out_buf, inst->desc->provide_data_size);
+
+  /* Read back UdsRqst (2-byte LE) and verify APX_BUFFER_BOUNDARY_ERROR on short dest */
+  uint8_t uds_out[300];
+  uint16_t uds_len = 0u;
+  if (ApxNode_Read_DynBytes_UdsRqst(uds_out, 100u, &uds_len) != APX_BUFFER_BOUNDARY_ERROR) return 12;
+  if (ApxNode_Read_DynBytes_UdsRqst(uds_out, 300u, &uds_len) != APX_NO_ERROR) return 13;
+  if ((uds_len != 300u) || (uds_out[299] != 0x5Au)) return 14;
+
+  /* Zero-copy callback on LargeRqst (4-byte LE) */
+  apx_size_t const loff = inst->desc->require_port_offsets_u32[APX_DYNBYTES_REQUIRE_PORT_LARGERQST];
+  apx_size_t const lsz = inst->desc->require_port_offsets_u32[APX_DYNBYTES_REQUIRE_PORT_LARGERQST + 1u] - loff;
+  inst->handlers.require_port_dispatch[APX_DYNBYTES_REQUIRE_PORT_LARGERQST](NULL, &inst->in_buf[loff], lsz);
+  if ((g_large_cbk_len != 66000u) || (g_large_first != 0x11u) || (g_large_last != 0x99u)) return 15;
+
+  /* Corrupt 4-byte wire length > 68000 -> OnReadError_Cbk(APX_VALUE_LENGTH_ERROR) */
+  inst->in_buf[loff] = 0xFFu;
+  inst->in_buf[loff + 1u] = 0xFFu;
+  inst->in_buf[loff + 2u] = 0xFFu;
+  inst->in_buf[loff + 3u] = 0x00u;
+  inst->handlers.require_port_dispatch[APX_DYNBYTES_REQUIRE_PORT_LARGERQST](NULL, &inst->in_buf[loff], lsz);
+  if ((g_err_calls != 1) || (g_last_err != APX_VALUE_LENGTH_ERROR)) return 16;
+
+  free(large_in);
+  return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inc_dir = root / "include"
+            src_dir = root / "src"
+            cfg = GeneratorConfig(
+                output_dir=root,
+                include_dir=inc_dir,
+                src_dir=src_dir,
+                dynamic_byte_array_style="pointer",
+                omit_zero_init_data=True,
+                stack_buffer_limit=1024,
+                callbacks=CallbackConfig(
+                    require_ports=True,
+                    provide_count="*",
+                    require_count="*",
+                    on_read_error=True,
+                ),
+            )
+            files = NodeGenerator(cfg).generate(dyn_idl)
+            src_text = files.node_source.read_text(encoding="utf-8")
+            self.assertIn("#include <stdlib.h>", src_text)
+            self.assertIn("calloc(1u, APX_TX_LEN_UDSRSP)", src_text)
+            self.assertIn("calloc(1u, APX_TX_LEN_LARGERSP)", src_text)
+            self.assertNotIn("calloc(1u, APX_TX_LEN_SMALLRSP)", src_text)
+
+            stub_path = src_dir / "runtime_stub.c"
+            stub_path.write_text(_STATIC_RUNTIME_STUB_C + "\n" + harness_c, encoding="utf-8")
+            exe_path = root / "dyn_harness"
+            cmd = [
+                _CC_BIN,
+                "-std=c99",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-Wpedantic",
+                f"-I{inc_dir}",
+                f"-I{_C_STUBS_INCLUDE}",
+                str(files.node_source),
+                str(stub_path),
+                "-o",
+                str(exe_path),
+            ]
+            compile_proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(compile_proc.returncode, 0, f"DynBytes build failed:\n{compile_proc.stderr}")
+            run_proc = subprocess.run([str(exe_path)], capture_output=True, text=True, check=False)
+            self.assertEqual(run_proc.returncode, 0, f"DynBytes harness exited with step {run_proc.returncode}")
 
 
 if __name__ == "__main__":
