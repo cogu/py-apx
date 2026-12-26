@@ -5,22 +5,29 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 
 ## [Unreleased]
 
+## [v0.5.5] - 2026-12-26
+
+Ports the node-transformation utilities (`mirror`, `join`, `split`) onto `apx.model` and consolidates the
+offline APX IDL command-line tools into installable `apx-transform` and `apx-size` console scripts alongside
+`apx-gen`.
+
 ### Added
 
 * **Node Transformation Helpers (`apx.transform`)**:
   * Added `mirror_node()`, `join_nodes()`, `split_node()`, `collect_referenced_data_types()`, and
     `parse_port_name_list()` operating on `apx.model.Node`, `apx.base.Node`, or APX IDL text (also re-exported
     from top-level `apx`).
-  * Added `Writer.format_data_type()` and `Writer.format_port()` plus `sort: bool = True` keyword support on
-    `NodeParser.loads()` and `NodeParser.from_base_node()`.
+  * Added `Writer.format_data_type()` and `Writer.format_port()`, `sort: bool = True` keyword support on
+    `NodeParser.loads()` / `NodeParser.from_base_node()`, and `NodeParser.type_reference_style`.
 * **Installable Offline IDL Console Scripts (`apx.cli`)**:
   * Added `apx-transform` (`apx.cli.transform`) supporting `join`, `split`, `mirror`, `compact`, `normalize`,
-    and `upgrade` subcommands with unified stdin/stdout/file I/O, `--compact`, `--sort`/`--no-sort`, `--mirror`,
-    and `--upgrade-v12` support (porting `apx_split.py` from `py-apx` `v0.4.6` with transitive `DataType`
-    preservation and unused-type pruning).
+    and `upgrade` subcommands with unified stdin/stdout/file I/O, `--compact`, `--sort`/`--no-sort`, `--mirror`
+    (on `join`, `split`, `compact`, and `normalize`), and `--upgrade-v12` support (porting `apx_split.py` from
+    `py-apx` `v0.4.6` with transitive `DataType` preservation and unused-type pruning).
   * Added `apx-size` (`apx.cli.size`) as an installable console script in `pyproject.toml`, reporting
     uncompressed and zlib-compressed `.apx` sizes (with percentage ratio), `.in`/`.out` data sizes,
-    `.cin`/`.cout` connection-count sizes with port counts, multi-file support, and `--json` output.
+    `.cin`/`.cout` connection-count sizes with port counts, multi-file support, and `--json` output including
+    `type_references` (`"name"`, `"index"`, `"mixed"`, `"none"`).
 
 ### Changed
 
