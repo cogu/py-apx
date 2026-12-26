@@ -114,6 +114,8 @@ Add ROM-optimized definition packaging and command-line tooling for C build-syst
   * Support embedding precomputed SHA-256 digests (`has_definition_sha256 = true`) and zlib/DEFLATE-compressed definition arrays (`m_compressed_definition` with `definition_data = NULL` so uncompressed `.apx` text is omitted from ROM).
 * [ ] **Build-Time ECDSA P-256 Definition Signing**:
   * Add optional `cryptography` extra (`py-apx[crypto]`) to sign logical `.apx` definitions with an ECDSA P-256 private key at code-generation time and emit the 64-byte raw `(r || s)` `RMF_SIGNATURE_TYPE_ECDSA_P256` array into `m_node_desc`.
+* [ ] **Node-Wide Port Connection-Count Query API**:
+  * Emit generic `ApxNode_GetProvidePortConnectionCount_<Name>(apx_port_id_t port_id)` and `ApxNode_GetRequirePortConnectionCount_<Name>(apx_port_id_t port_id)` helpers (and allow selecting per-port vs. node-wide connection-count getters via `GeneratorConfig`) for drop-in parity with `RefProvider`, `RefConsumer`, and `DynBytes` in `c-apx`.
 * [ ] **CLI Generator (`apx-gen` / `util/apx_gen.py`) & Documentation**:
   * Provide a CLI supporting `--output-dir`, `--include-dir`, `--src-dir`, `--types-header`, `--callbacks` (JSON/YAML config or `--all-callbacks`), `--compress`, and `--sign-key`.
   * Add Sphinx user guide and CMake integration documentation.
