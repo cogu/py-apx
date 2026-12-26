@@ -122,18 +122,18 @@ Add ROM-optimized definition packaging and command-line tooling for C build-syst
 
 ---
 
-# Release v0.5.5 — Unified IDL Transformation CLI (`apx-transform` & `apx-size`)
+# Release v0.5.5 — Unified IDL Transformation CLI (`apx-transform` & `apx-size`) (Completed)
 
 Port the remaining v0.4 node-transformation utilities (`join`, `split`, `mirror`) onto `apx.model` and consolidate the offline `.apx` CLI tools into installable console scripts that avoid any name clashes with `c-apx`.
 
-* [ ] **Node Transformation Helpers (`apx.transform` / `apx.model`)**:
-  * Implement v0.5 `mirror_node()`, `join_nodes()`, and `split_node()` helpers operating on finalized `apx.model.Node` instances, preserving referenced `DataType` dependencies, detecting type/port conflicts on `join`, and pruning unused `DataType` declarations on `split`.
-* [ ] **Git-Style `apx-transform` Console Script**:
-  * Implement `apx-transform <action>` (`join`, `split`, `mirror`, `compact`, `normalize`, `upgrade`) sharing stdin/stdout/file I/O, `--compact`, and `--upgrade-v12` handling, registered under `[project.scripts]` in `pyproject.toml`.
-  * Port `apx_split.py` functionality from `py-apx` `v0.4.6` (`--head`, `--tail`, `--head-name`, `--tail-name`, `--file`, `--mirror`, `--sort`) into `apx-transform split`.
-* [ ] **Installable `apx-size` Console Script & `util/` Cleanup**:
-  * Register `apx-size` under `[project.scripts]` in `pyproject.toml`.
-  * Retire redundant single-task scripts (`util/apx_compact.py`, `util/apx_mirror.py`, `util/apx_normalize.py`, `util/apx_join.py`, `util/apx_upgrade.py`) or replace them with thin wrappers/docs pointing to `apx-transform` and `apx-size`, and add unit tests for all subcommands.
+* [x] **Node Transformation Helpers (`apx.transform` / `apx.model`)**:
+  * Implemented v0.5 `mirror_node()`, `join_nodes()`, and `split_node()` helpers operating on finalized `apx.model.Node` instances, preserving referenced `DataType` dependencies, detecting type/port conflicts on `join`, and pruning unused `DataType` declarations on `split`.
+* [x] **Git-Style `apx-transform` Console Script**:
+  * Implemented `apx-transform <action>` (`join`, `split`, `mirror`, `compact`, `normalize`, `upgrade`) sharing stdin/stdout/file I/O, `--compact`, and `--upgrade-v12` handling, registered under `[project.scripts]` in `pyproject.toml`.
+  * Ported `apx_split.py` functionality from `py-apx` `v0.4.6` (`--head`, `--tail`, `--head-name`, `--tail-name`, `--file`, `--mirror`, `--sort`) into `apx-transform split`.
+* [x] **Installable `apx-size` Console Script & `util/` Cleanup**:
+  * Registered `apx-size` under `[project.scripts]` in `pyproject.toml`.
+  * Retired redundant single-task scripts (`util/apx_compact.py`, `util/apx_mirror.py`, `util/apx_normalize.py`, `util/apx_join.py`, `util/apx_upgrade.py`), replaced `util/apx_size.py` and added `util/apx_transform.py` as thin checkout wrappers, updated `util/README.md`, and added unit tests for all subcommands.
 
 ---
 

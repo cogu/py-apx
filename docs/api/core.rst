@@ -37,6 +37,19 @@ Writer
 
 .. autofunction:: apx.writer.upgrade_v12_file
 
+Node Transformations
+--------------------
+
+.. autofunction:: apx.transform.mirror_node
+
+.. autofunction:: apx.transform.join_nodes
+
+.. autofunction:: apx.transform.split_node
+
+.. autofunction:: apx.transform.collect_referenced_data_types
+
+.. autofunction:: apx.transform.parse_port_name_list
+
 Base Enumerations & Types
 -------------------------
 

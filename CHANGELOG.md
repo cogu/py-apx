@@ -5,6 +5,27 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 
 ## [Unreleased]
 
+### Added
+
+* **Node Transformation Helpers (`apx.transform`)**:
+  * Added `mirror_node()`, `join_nodes()`, `split_node()`, `collect_referenced_data_types()`, and
+    `parse_port_name_list()` operating on `apx.model.Node`, `apx.base.Node`, or APX IDL text (also re-exported
+    from top-level `apx`).
+  * Added `Writer.format_data_type()` and `Writer.format_port()` plus `sort: bool = True` keyword support on
+    `NodeParser.loads()` and `NodeParser.from_base_node()`.
+* **Installable Offline IDL Console Scripts (`apx.cli`)**:
+  * Added `apx-transform` (`apx.cli.transform`) supporting `join`, `split`, `mirror`, `compact`, `normalize`,
+    and `upgrade` subcommands with unified stdin/stdout/file I/O, `--compact`, `--sort`/`--no-sort`, `--mirror`,
+    and `--upgrade-v12` support (porting `apx_split.py` from `py-apx` `v0.4.6` with transitive `DataType`
+    preservation and unused-type pruning).
+  * Added `apx-size` (`apx.cli.size`) as an installable console script in `pyproject.toml`.
+
+### Changed
+
+* Consolidated `util/` around thin checkout wrappers (`util/apx_gen.py`, `util/apx_transform.py`,
+  `util/apx_size.py`), retiring the redundant single-task scripts (`util/apx_compact.py`, `util/apx_join.py`,
+  `util/apx_mirror.py`, `util/apx_normalize.py`, `util/apx_upgrade.py`), and updated `util/README.md`.
+
 ## [v0.5.4] - 2026-12-26
 
 Adds ROM-optimized definition packaging (zlib pre-compression, SHA-256 digests, and optional build-time ECDSA

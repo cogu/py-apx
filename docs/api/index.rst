@@ -8,6 +8,7 @@ This section documents the Python API for **py-apx**.
 
    core
    client
+   cli
    generator
    model
    parser

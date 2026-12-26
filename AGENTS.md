@@ -14,7 +14,13 @@ src/apx/
 ├── exception.py             # APX exceptions
 ├── model.py                 # Semantic IDL model (Node, DataType, Port, DataElement, ...)
 ├── numheader.py             # NumHeader16 / NumHeader32 wire framing
+├── transform.py             # Pure APX node transformations (mirror_node, join_nodes, split_node)
 ├── writer.py                # APX IDL text writer & v1.2 file/text upgrade helpers
+│
+├── cli/                     # Installable offline IDL CLIs (apx-transform, apx-size)
+│   ├── __init__.py
+│   ├── size.py              # apx-size CLI entry point
+│   └── transform.py         # apx-transform git-style CLI entry point
 │
 ├── generator/               # Static C APX node generator (autosar.model + cfile)
 │   ├── __init__.py
