@@ -628,6 +628,30 @@ class TestNodeGeneratorLayoutAndRendering(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conflicting definitions for shared type 'Coord2D_t'"):
             TypeHeaderGenerator.from_nodes([idl, bad_consumer], "RefNodes_Types.h", config=cfg)
 
+    def test_connection_count_api_modes(self) -> None:
+        node = apx.Node("CntNode")
+        node.append(apx.ProvidePort("Tx", "C", "=0"))
+        node.append(apx.RequirePort("Rx", "C", "=0"))
+
+        wide = NodeGenerator(GeneratorConfig(connection_count_api="node_wide")).render_strings(node)
+        self.assertIn(
+            "apx_port_count_t ApxNode_GetProvidePortConnectionCount_CntNode(apx_port_id_t port_id);",
+            wide["ApxNode_CntNode.h"],
+        )
+        self.assertIn(
+            "apx_port_count_t ApxNode_GetRequirePortConnectionCount_CntNode(apx_port_id_t port_id);",
+            wide["ApxNode_CntNode.h"],
+        )
+        self.assertNotIn("ApxNode_IsConnected_CntNode_Tx", wide["ApxNode_CntNode.h"])
+        self.assertIn(
+            "return apx_static_node_get_provide_port_connection_count(m_node, port_id);",
+            wide["ApxNode_CntNode.c"],
+        )
+
+        both = NodeGenerator(GeneratorConfig(connection_count_api="both")).render_strings(node)
+        self.assertIn("ApxNode_GetProvidePortConnectionCount_CntNode", both["ApxNode_CntNode.h"])
+        self.assertIn("ApxNode_IsConnected_CntNode_Tx", both["ApxNode_CntNode.h"])
+
     def test_unsupported_features_and_limit_validation(self) -> None:
         gen = NodeGenerator()
 

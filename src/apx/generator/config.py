@@ -193,6 +193,17 @@ class GeneratorConfig:  # pylint: disable=too-many-instance-attributes
             size exceeds this threshold use heap-allocated scratch buffers
             (``calloc``/``malloc``/``free`` returning ``APX_MEM_ERROR`` on OOM).
             Set to ``0`` to always allocate on the stack. Defaults to ``1024``.
+        connection_count_api: Controls which ``.cout``/``.cin`` connection-count
+            query helpers are emitted in ``ApxNode_<Name>.h`` and ``.c``:
+
+            - ``"per_port"`` (default): Emit ``ApxNode_IsConnected_<Node>_<Port>()``
+              and ``ApxNode_GetConnectionCount_<Node>_<Port>()`` for every port.
+            - ``"node_wide"``: Emit generic
+              ``ApxNode_GetProvidePortConnectionCount_<Node>(apx_port_id_t)`` and
+              ``ApxNode_GetRequirePortConnectionCount_<Node>(apx_port_id_t)``
+              functions (for directions with at least one port) instead of per-port
+              helpers.
+            - ``"both"``: Emit both the node-wide and per-port query helpers.
         style: ``cfile`` formatting style options. Defaults to
             :func:`make_capx_style`.
     """
@@ -207,6 +218,7 @@ class GeneratorConfig:  # pylint: disable=too-many-instance-attributes
     include_version: bool = True
     dynamic_byte_array_style: Literal["struct", "pointer"] = "struct"
     stack_buffer_limit: int = 1024
+    connection_count_api: Literal["per_port", "node_wide", "both"] = "per_port"
     style: cfile.StyleOptions = field(default_factory=make_capx_style)
 
     def resolve_include_dir(self) -> Path:

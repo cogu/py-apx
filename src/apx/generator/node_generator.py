@@ -362,6 +362,14 @@ class NodeGenerator:
         is_conn_fn = _C.function(f"ApxNode_IsConnected_{node_name}", "bool")
         return attach_fn, detach_fn, get_inst_fn, is_conn_fn
 
+    def _make_node_wide_count_function(self, node_name: str, direction: str) -> cfile.core.Function:
+        cap_dir = "Provide" if direction == "provide" else "Require"
+        return _C.function(
+            f"ApxNode_Get{cap_dir}PortConnectionCount_{node_name}",
+            "apx_port_count_t",
+            params=[_C.variable("port_id", "apx_port_id_t")],
+        )
+
     def _make_port_count_functions(
         self,
         node_name: str,
@@ -432,11 +440,21 @@ class NodeGenerator:
         for fn in self._make_lifecycle_functions(node_name):
             body.append(_C.declaration_statement(fn))
 
-        for port in all_ports:
+        emit_node_wide = self._config.connection_count_api in ("node_wide", "both")
+        emit_per_port = self._config.connection_count_api in ("per_port", "both")
+        if emit_node_wide and (resolved.provide_ports or resolved.require_ports):
             body.append(_C.blank())
-            is_conn_fn, get_cnt_fn = self._make_port_count_functions(node_name, port)
-            body.append(_C.declaration_statement(is_conn_fn))
-            body.append(_C.declaration_statement(get_cnt_fn))
+            if resolved.provide_ports:
+                body.append(_C.declaration_statement(self._make_node_wide_count_function(node_name, "provide")))
+            if resolved.require_ports:
+                body.append(_C.declaration_statement(self._make_node_wide_count_function(node_name, "require")))
+
+        if emit_per_port:
+            for port in all_ports:
+                body.append(_C.blank())
+                is_conn_fn, get_cnt_fn = self._make_port_count_functions(node_name, port)
+                body.append(_C.declaration_statement(is_conn_fn))
+                body.append(_C.declaration_statement(get_cnt_fn))
 
         if all_ports:
             body.append(_C.blank())
@@ -756,8 +774,37 @@ class NodeGenerator:
             )
         )
 
-        for port in (*resolved.provide_ports, *resolved.require_ports):
-            self._append_port_count_definitions(code, node_name, port)
+        emit_node_wide = self._config.connection_count_api in ("node_wide", "both")
+        emit_per_port = self._config.connection_count_api in ("per_port", "both")
+        if emit_node_wide:
+            if resolved.provide_ports:
+                code.append(_C.blank())
+                code.append(
+                    _C.declaration(
+                        self._make_node_wide_count_function(node_name, "provide"),
+                        _C.sequence([
+                            _C.return_statement(
+                                _C.fn_call("apx_static_node_get_provide_port_connection_count", ["m_node", "port_id"])
+                            )
+                        ]),
+                    )
+                )
+            if resolved.require_ports:
+                code.append(_C.blank())
+                code.append(
+                    _C.declaration(
+                        self._make_node_wide_count_function(node_name, "require"),
+                        _C.sequence([
+                            _C.return_statement(
+                                _C.fn_call("apx_static_node_get_require_port_connection_count", ["m_node", "port_id"])
+                            )
+                        ]),
+                    )
+                )
+
+        if emit_per_port:
+            for port in (*resolved.provide_ports, *resolved.require_ports):
+                self._append_port_count_definitions(code, node_name, port)
 
         for port in resolved.provide_ports:
             code.append(_C.blank())
