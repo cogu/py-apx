@@ -104,12 +104,27 @@ apx-transform upgrade legacy_node.apx -o upgraded_node.apx
 
 ## `apx-size`
 
-Computes serialized binary buffer sizes for `.in` (require ports) and `.out` (provide ports):
+Computes serialized virtual-file sizes in bytes for `.apx` (uncompressed and zlib-compressed with percentage ratio), `.in` (require ports), `.out` (provide ports), `.cin` (require port connection counts), and `.cout` (provide port connection counts):
 
 ```bash
-apx-size node.apx
-# Output: in:	<bytes>	out:	<bytes>
+apx-size RefProvider.apx
+# Output:
+# RefProvider.apx
+#
+# Definition
+#   Uncompressed(.apx):  1741 bytes
+#   Compressed(.apx):     728 bytes (42%)
+#
+# Data
+#   Input(.in):             4 bytes
+#   Output(.out):         222 bytes
+#
+# Port count
+#   Input(.cin):            2 bytes (1 port)
+#   Output(.cout):         46 bytes (23 ports)
 
+# Machine-readable JSON output or stdin piping
+apx-size --json RefProvider.apx
 cat node.apx | apx-size
 ```
 

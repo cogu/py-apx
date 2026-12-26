@@ -1,6 +1,7 @@
 """Unit tests for apx-transform and apx-size CLI tools."""
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -9,8 +10,9 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from apx.cli.size import calculate_node_sizes, main as size_main
+from apx.cli.size import NodeSizes, calculate_node_sizes, format_node_sizes, main as size_main
 from apx.cli.transform import main as transform_main
+from apx.generator.packaging import compress_definition
 from apx.parser import NodeParser
 
 
@@ -60,33 +62,102 @@ class TestApxSizeCli(unittest.TestCase):
 
     def test_size_on_file_and_stdin(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            apx_path = Path(tmp) / "NodeA.apx"
+            apx_path = Path(tmp) / "subdir" / "NodeA.apx"
+            apx_path.parent.mkdir()
             apx_path.write_text(SAMPLE_NODE_A, encoding="utf-8")
+
+            raw_bytes = SAMPLE_NODE_A.encode("utf-8")
+            expected_sizes = NodeSizes(
+                apx=len(raw_bytes),
+                apx_compressed=len(compress_definition(raw_bytes)),
+                in_data=1,
+                out_data=12,
+                cin=2,
+                cout=4,
+                require_ports=1,
+                provide_ports=2,
+            )
+            expected_output = format_node_sizes("NodeA.apx", expected_sizes)
 
             stdout = StringIO()
             with redirect_stdout(stdout):
                 rc = size_main([str(apx_path)])
             self.assertEqual(rc, 0)
-            # in: Ignition (b = 1 byte); out: VehicleSpeed (2) + VehiclePos (4 + 4 + 2 = 10) = 12 bytes
-            self.assertEqual(stdout.getvalue().strip(), "in:\t1\tout:\t12")
+            # First line must be basename without directories
+            out_text = stdout.getvalue()
+            self.assertEqual(out_text.strip(), expected_output)
+            self.assertTrue(out_text.startswith("NodeA.apx\n"))
+            self.assertIn("Uncompressed(.apx):", out_text)
+            self.assertIn("Compressed(.apx):", out_text)
+            self.assertIn("1 byte\n", out_text)
+            self.assertIn("12 bytes\n", out_text)
+            self.assertIn("2 bytes (1 port)\n", out_text)
+            self.assertIn("4 bytes (2 ports)", out_text)
 
             stdout_pipe = StringIO()
             with patch.object(sys, "stdin", _FakeStdin(SAMPLE_NODE_A)), redirect_stdout(stdout_pipe):
                 rc_pipe = size_main(["-"])
             self.assertEqual(rc_pipe, 0)
-            self.assertEqual(stdout_pipe.getvalue().strip(), "in:\t1\tout:\t12")
+            self.assertEqual(stdout_pipe.getvalue().strip(), expected_output)
 
-    def test_size_queued_port_and_upgrade_v12(self) -> None:
+            stdout_json = StringIO()
+            with redirect_stdout(stdout_json):
+                rc_json = size_main(["--json", str(apx_path)])
+            self.assertEqual(rc_json, 0)
+            parsed = json.loads(stdout_json.getvalue())
+            self.assertEqual(parsed["file"], "NodeA.apx")
+            self.assertEqual(parsed["node"], "NodeA")
+            self.assertEqual(parsed["in"], 1)
+            self.assertEqual(parsed["out"], 12)
+            self.assertEqual(parsed["cin"], 2)
+            self.assertEqual(parsed["cout"], 4)
+            self.assertEqual(parsed["require_ports"], 1)
+            self.assertEqual(parsed["provide_ports"], 2)
+
+    def test_size_multiple_files_and_queued_port_and_upgrade_v12(self) -> None:
         node = NodeParser().loads('APX/1.3\nN"Q"\nR"Events"S:Q[4]\nP"Out"C\n')
-        in_size, out_size = calculate_node_sizes(node)
-        # Queue len 4 -> 1-byte length prefix + 4 * 2 bytes = 9 bytes
-        self.assertEqual((in_size, out_size), (9, 1))
+        sizes = calculate_node_sizes(node)
+        # Queue len 4 -> 1-byte length prefix + 4 * 2 bytes = 9 bytes; 1 require port (.cin=2), 1 provide (.cout=2)
+        self.assertEqual((sizes.in_data, sizes.out_data, sizes.cin, sizes.cout), (9, 1, 2, 2))
+        self.assertGreater(sizes.apx, 0)
+        self.assertGreater(sizes.apx_compressed, 0)
+        self.assertGreater(sizes.apx_compressed_percent, 0.0)
+        self.assertEqual(sizes.total, sizes.apx + 9 + 1 + 2 + 2)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path_a = Path(tmp) / "NodeA.apx"
+            path_b = Path(tmp) / "NodeB.apx"
+            path_a.write_text(SAMPLE_NODE_A, encoding="utf-8")
+            path_b.write_text(SAMPLE_NODE_B, encoding="utf-8")
+
+            stdout_multi = StringIO()
+            with redirect_stdout(stdout_multi):
+                rc_multi = size_main([str(path_a), str(path_b)])
+            self.assertEqual(rc_multi, 0)
+            blocks = stdout_multi.getvalue().strip().split("\n\n---\n\n")
+            self.assertEqual(len(blocks), 2)
+            self.assertTrue(blocks[0].startswith("NodeA.apx\n"))
+            self.assertTrue(blocks[1].startswith("NodeB.apx\n"))
+
+            stdout_multi_json = StringIO()
+            with redirect_stdout(stdout_multi_json):
+                rc_multi_json = size_main(["--json", str(path_a), str(path_b)])
+            self.assertEqual(rc_multi_json, 0)
+            parsed_multi = json.loads(stdout_multi_json.getvalue())
+            self.assertIsInstance(parsed_multi, list)
+            self.assertEqual([item["file"] for item in parsed_multi], ["NodeA.apx", "NodeB.apx"])
 
         stdout = StringIO()
         with patch.object(sys, "stdin", _FakeStdin(SAMPLE_V12_NODE)), redirect_stdout(stdout):
             rc = size_main(["--upgrade-v12"])
         self.assertEqual(rc, 0)
-        self.assertEqual(stdout.getvalue().strip(), "in:\t0\tout:\t2")
+        self.assertIn("LegacyNode.apx\n", stdout.getvalue())
+        self.assertIn("Uncompressed(.apx):", stdout.getvalue())
+        self.assertIn("Compressed(.apx):", stdout.getvalue())
+        self.assertIn("Input(.in):", stdout.getvalue())
+        self.assertIn("Output(.out):", stdout.getvalue())
+        self.assertIn("Input(.cin):", stdout.getvalue())
+        self.assertIn("Output(.cout):", stdout.getvalue())
 
     def test_size_missing_file_returns_nonzero(self) -> None:
         stderr = StringIO()

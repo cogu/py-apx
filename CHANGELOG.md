@@ -18,7 +18,9 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
     and `upgrade` subcommands with unified stdin/stdout/file I/O, `--compact`, `--sort`/`--no-sort`, `--mirror`,
     and `--upgrade-v12` support (porting `apx_split.py` from `py-apx` `v0.4.6` with transitive `DataType`
     preservation and unused-type pruning).
-  * Added `apx-size` (`apx.cli.size`) as an installable console script in `pyproject.toml`.
+  * Added `apx-size` (`apx.cli.size`) as an installable console script in `pyproject.toml`, reporting
+    uncompressed and zlib-compressed `.apx` sizes (with percentage ratio), `.in`/`.out` data sizes,
+    `.cin`/`.cout` connection-count sizes with port counts, multi-file support, and `--json` output.
 
 ### Changed
 

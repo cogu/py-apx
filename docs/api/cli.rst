@@ -11,4 +11,4 @@ Command-Line Tools
 ------------
 
 .. automodule:: apx.cli.size
-   :members: get_port_data_size, calculate_node_sizes, build_arg_parser, main
+   :members: NodeSizes, get_port_data_size, calculate_node_sizes, format_node_sizes, build_arg_parser, main
