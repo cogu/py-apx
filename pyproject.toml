@@ -45,6 +45,8 @@ addopts = ["-p", "no:anyio"]
 
 [project.scripts]
 apx-gen = "apx.generator.cli:main"
+apx-size = "apx.cli.size:main"
+apx-transform = "apx.cli.transform:main"
 
 [project.urls]
 Homepage = "https://github.com/cogu/py-apx"
