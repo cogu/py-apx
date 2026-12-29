@@ -52,6 +52,7 @@ from apx.generator.type_model import (
 _C = cfile.CFactory()
 _CLIENT_STRUCT = _C.struct("apx_client_tag")
 _NODE_INST_STRUCT = _C.struct("apx_node_instance_tag")
+_C99_MAX_STRING_LITERAL_LEN = 4095
 
 
 def _format_init_value(val: object) -> str:
@@ -636,6 +637,10 @@ class NodeGenerator:
         node_data = resolved.node_instance.node_data
         code.extend(make_section_banner("PRIVATE VARIABLES"))
 
+        use_byte_array_def = (
+            packaged.compressed_bytes is None
+            and len(packaged.uncompressed_bytes) > _C99_MAX_STRING_LITERAL_LEN
+        )
         if packaged.compressed_bytes is not None:
             comp_var = _C.variable(
                 "m_compressed_definition",
@@ -644,6 +649,11 @@ class NodeGenerator:
                 array="APX_COMPRESSED_DEFINITION_LEN",
             )
             code.append(_C.declaration_statement(comp_var, _build_byte_array_initializer(packaged.compressed_bytes)))
+        elif use_byte_array_def:
+            def_arr_var = _C.variable("m_definition_data", _C.type("uint8_t", const=True), static=True, array=[])
+            code.append(
+                _C.declaration_statement(def_arr_var, _build_byte_array_initializer(packaged.uncompressed_bytes))
+            )
         else:
             def_text = packaged.uncompressed_bytes.decode("utf-8")
             def_var = _C.variable("m_definition_text", _C.type("char", const=True), static=True, array=[])
@@ -727,12 +737,21 @@ class NodeGenerator:
             if packaged.ecdsa_p256_signature is not None
             else _C.array_initializer([], multiline=False)
         )
+        if packaged.compressed_bytes is not None:
+            def_ptr_expr = "NULL"
+            def_len_expr = "0u"
+        elif use_byte_array_def:
+            def_ptr_expr = "&m_definition_data[0]"
+            def_len_expr = "(apx_size_t)sizeof(m_definition_data)"
+        else:
+            def_ptr_expr = "(uint8_t const *)&m_definition_text[0]"
+            def_len_expr = "(apx_size_t)(sizeof(m_definition_text) - 1u)"
         desc_init = _C.struct_initializer([
             _C.str_literal(resolved.name),
             1,
             3,
-            "NULL" if packaged.compressed_bytes is not None else "(uint8_t const *)&m_definition_text[0]",
-            "0u" if packaged.compressed_bytes is not None else "(apx_size_t)(sizeof(m_definition_text) - 1u)",
+            def_ptr_expr,
+            def_len_expr,
             "&m_compressed_definition[0]" if packaged.compressed_bytes is not None else "NULL",
             "APX_COMPRESSED_DEFINITION_LEN" if packaged.compressed_bytes is not None else "0u",
             "APX_UNCOMPRESSED_DEFINITION_LEN" if packaged.compressed_bytes is not None else "0u",

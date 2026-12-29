@@ -1818,6 +1818,38 @@ int main(void)
             run_proc = subprocess.run([str(exe_path)], capture_output=True, text=True, check=False)
             self.assertEqual(run_proc.returncode, 0, f"ROM harness exited with step {run_proc.returncode}")
 
+    def test_overlength_uncompressed_definition_uses_byte_array(self) -> None:
+        node = apx.Node("LargeNode")
+        for idx in range(250):
+            node.append(apx.ProvidePort(f"LongSignalNameNumber_{idx:03d}", "S", "=0"))
+        rendered = NodeGenerator(GeneratorConfig(include_version=False)).render_nodes([node])
+        src = rendered["ApxNode_LargeNode.c"]
+        self.assertIn("static uint8_t const m_definition_data[] =", src)
+        self.assertNotIn("m_definition_text", src)
+        self.assertIn("&m_definition_data[0]", src)
+        self.assertIn("(apx_size_t)sizeof(m_definition_data)", src)
+
+        if _CC_BIN is not None:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                files = NodeGenerator(GeneratorConfig(output_dir=root, include_version=False)).generate(node)
+                cmd = [
+                    _CC_BIN,
+                    "-std=c99",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-Wpedantic",
+                    "-c",
+                    f"-I{root}",
+                    f"-I{_C_STUBS_INCLUDE}",
+                    str(files.node_source),
+                    "-o",
+                    str(root / "ApxNode_LargeNode.o"),
+                ]
+                proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+                self.assertEqual(proc.returncode, 0, f"Large uncompressed node compile failed:\n{proc.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()

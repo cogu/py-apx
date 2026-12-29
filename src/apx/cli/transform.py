@@ -61,25 +61,41 @@ def _serialize_node(node: apx_model.Node, *, compact: bool = False) -> str:
 
 
 def _add_common_io_args(subparser: argparse.ArgumentParser) -> None:
-    """Attach standard single-input, ``-o/--output``, and ``--upgrade-v12`` options."""
+    """Attach standard single- or multi-file input, ``-o/--output``, and ``--upgrade-v12`` options."""
     subparser.add_argument(
-        "input_file",
-        nargs="?",
-        default="-",
-        help="Path to input file (.apx) or '-' for stdin (default: '-').",
+        "input_files",
+        nargs="*",
+        default=["-"],
+        metavar="input_file",
+        help="Path(s) to input .apx file(s) or '-' for stdin (default: '-').",
     )
     subparser.add_argument(
         "-o",
         "--output",
         dest="output_file",
         default=None,
-        help="Output file path (default: stdout for stdin, or overwrite input file; '-' for stdout).",
+        help="Output file path (single input only; default: stdout for stdin or overwrite input file; '-' for stdout).",
     )
     subparser.add_argument(
         "--upgrade-v12",
         action="store_true",
         help="Silently auto-upgrade compatible APX/1.2 input to APX/1.3.",
     )
+
+
+def _resolve_batch_inputs(
+    args: argparse.Namespace,
+    *,
+    allow_output_for_multi: bool = False,
+) -> list[str]:
+    """Validate and return the list of input paths for single/batch transform actions."""
+    inputs: list[str] = args.input_files if args.input_files else ["-"]
+    if len(inputs) > 1:
+        if "-" in inputs:
+            raise ValueError("Standard input ('-') cannot be combined with multiple input files")
+        if not allow_output_for_multi and args.output_file is not None:
+            raise ValueError("-o/--output cannot be used with multiple input files (files are updated in place)")
+    return inputs
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -288,17 +304,18 @@ def build_arg_parser() -> argparse.ArgumentParser:
         description="Inspect or upgrade legacy APX/1.2 files to canonical APX/1.3.",
     )
     upgrade_parser.add_argument(
-        "input_file",
-        nargs="?",
-        default="-",
-        help="Path to input file (.apx) or '-' for stdin (default: '-').",
+        "input_files",
+        nargs="*",
+        default=["-"],
+        metavar="input_file",
+        help="Path(s) to input .apx file(s) or '-' for stdin (default: '-').",
     )
     upgrade_parser.add_argument(
         "-o",
         "--output",
         dest="output_file",
         default=None,
-        help="Output file path (default: stdout for stdin, or overwrite input file; '-' for stdout).",
+        help="Output file path (single input only; default: stdout for stdin or overwrite input file; '-' for stdout).",
     )
     upgrade_parser.add_argument(
         "--check",
@@ -391,58 +408,72 @@ def _cmd_split(args: argparse.Namespace) -> int:
 
 
 def _cmd_mirror(args: argparse.Namespace) -> int:
-    text = _read_single_input(args.input_file, args.subparser)
-    if text is None:
-        return 1
-    mirrored = mirror_node(
-        text,
-        name=args.name,
-        sort=args.sort,
-        auto_upgrade=args.upgrade_v12,
-    )
-    rendered = _serialize_node(mirrored, compact=args.compact)
-    _write_text_output(rendered, input_file=args.input_file, output_file=args.output_file)
+    inputs = _resolve_batch_inputs(args)
+    if len(inputs) > 1 and args.name is not None:
+        raise ValueError("-n/--name cannot be used with multiple input files")
+    for input_file in inputs:
+        text = _read_single_input(input_file, args.subparser)
+        if text is None:
+            return 1
+        mirrored = mirror_node(
+            text,
+            name=args.name,
+            sort=args.sort,
+            auto_upgrade=args.upgrade_v12,
+        )
+        rendered = _serialize_node(mirrored, compact=args.compact)
+        _write_text_output(rendered, input_file=input_file, output_file=args.output_file)
     return 0
 
 
 def _cmd_compact(args: argparse.Namespace) -> int:
-    text = _read_single_input(args.input_file, args.subparser)
-    if text is None:
-        return 1
-    if args.mirror:
-        node = mirror_node(text, sort=args.sort, auto_upgrade=args.upgrade_v12)
-    else:
-        node = NodeParser().loads(text, auto_upgrade=args.upgrade_v12, sort=args.sort)
-    rendered = _serialize_node(node, compact=True)
-    _write_text_output(rendered, input_file=args.input_file, output_file=args.output_file)
+    inputs = _resolve_batch_inputs(args)
+    for input_file in inputs:
+        text = _read_single_input(input_file, args.subparser)
+        if text is None:
+            return 1
+        if args.mirror:
+            node = mirror_node(text, sort=args.sort, auto_upgrade=args.upgrade_v12)
+        else:
+            node = NodeParser().loads(text, auto_upgrade=args.upgrade_v12, sort=args.sort)
+        rendered = _serialize_node(node, compact=True)
+        _write_text_output(rendered, input_file=input_file, output_file=args.output_file)
     return 0
 
 
 def _cmd_normalize(args: argparse.Namespace) -> int:
-    text = _read_single_input(args.input_file, args.subparser)
-    if text is None:
-        return 1
-    if args.mirror:
-        node = mirror_node(text, sort=True, auto_upgrade=args.upgrade_v12)
-    else:
-        node = NodeParser().loads(text, auto_upgrade=args.upgrade_v12, sort=True)
-    rendered = _serialize_node(node, compact=False)
-    _write_text_output(rendered, input_file=args.input_file, output_file=args.output_file)
+    inputs = _resolve_batch_inputs(args)
+    for input_file in inputs:
+        text = _read_single_input(input_file, args.subparser)
+        if text is None:
+            return 1
+        if args.mirror:
+            node = mirror_node(text, sort=True, auto_upgrade=args.upgrade_v12)
+        else:
+            node = NodeParser().loads(text, auto_upgrade=args.upgrade_v12, sort=True)
+        rendered = _serialize_node(node, compact=False)
+        _write_text_output(rendered, input_file=input_file, output_file=args.output_file)
     return 0
 
 
 def _cmd_upgrade(args: argparse.Namespace) -> int:
-    text = _read_single_input(args.input_file, args.subparser)
-    if text is None:
-        return 1
-    if args.check:
-        report = inspect_v12_text(text)
-        print(report.format_message())
-        return 0 if (not report.is_v12 or report.can_auto_upgrade) else 1
+    inputs = _resolve_batch_inputs(args, allow_output_for_multi=args.check)
+    exit_code = 0
+    for input_file in inputs:
+        text = _read_single_input(input_file, args.subparser)
+        if text is None:
+            return 1
+        if args.check:
+            report = inspect_v12_text(text)
+            prefix = f"{input_file}: " if len(inputs) > 1 else ""
+            print(f"{prefix}{report.format_message()}")
+            if report.is_v12 and not report.can_auto_upgrade:
+                exit_code = 1
+            continue
 
-    upgraded, _report = upgrade_v12_text(text, compact=args.compact)
-    _write_text_output(upgraded, input_file=args.input_file, output_file=args.output_file)
-    return 0
+        upgraded, _report = upgrade_v12_text(text, compact=args.compact)
+        _write_text_output(upgraded, input_file=input_file, output_file=args.output_file)
+    return exit_code
 
 
 _DISPATCH = {

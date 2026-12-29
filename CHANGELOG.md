@@ -31,6 +31,10 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
   was followed by another port attribute (such as `, P`).
 * Fixed `AttributeParser._parse_next_rational_scaling_arg()` dropping negative signs on `RS(...)` numerator and
   denominator arguments.
+* Automatically emit `static uint8_t const m_definition_data[]` instead of a C string literal in `apx.generator`
+  when an uncompressed `.apx` definition exceeds ISO C99's 4,095-byte string literal limit (keeping strict
+  `-std=c99 -Wpedantic -Werror` builds clean).
+* Added multi-file in-place batch support to `apx-transform` (`upgrade`, `compact`, `normalize`, `mirror`).
 
 ## [v0.5.5] - 2026-12-26
 

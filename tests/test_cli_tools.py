@@ -363,6 +363,43 @@ class TestApxTransformCli(unittest.TestCase):
         self.assertIn("APX/1.3", stdout_up.getvalue())
         self.assertIn('P"VehicleSpeed"T["Speed_t"]:=0', stdout_up.getvalue())
 
+    def test_batch_multi_file_upgrade_and_normalize(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p1 = Path(tmp) / "Node1.apx"
+            p2 = Path(tmp) / "Node2.apx"
+            p1.write_text(SAMPLE_V12_NODE, encoding="utf-8")
+            p2.write_text(SAMPLE_V12_NODE.replace("LegacyNode", "LegacyNode2"), encoding="utf-8")
+
+            # Batch upgrade in-place
+            rc = transform_main(["upgrade", str(p1), str(p2)])
+            self.assertEqual(rc, 0)
+            self.assertIn("APX/1.3", p1.read_text(encoding="utf-8"))
+            self.assertIn("APX/1.3", p2.read_text(encoding="utf-8"))
+
+            # Batch compact then batch normalize in-place
+            self.assertEqual(transform_main(["compact", str(p1), str(p2)]), 0)
+            self.assertIn("T[0]", p1.read_text(encoding="utf-8"))
+            self.assertIn("T[0]", p2.read_text(encoding="utf-8"))
+            self.assertEqual(transform_main(["normalize", str(p1), str(p2)]), 0)
+            self.assertIn('T["Speed_t"]', p1.read_text(encoding="utf-8"))
+            self.assertIn('T["Speed_t"]', p2.read_text(encoding="utf-8"))
+
+            # Reject -o when multiple inputs are supplied
+            stderr = StringIO()
+            with redirect_stderr(stderr):
+                rc_err = transform_main(["normalize", str(p1), str(p2), "-o", str(Path(tmp) / "out.apx")])
+            self.assertEqual(rc_err, 1)
+            self.assertIn("-o/--output cannot be used", stderr.getvalue())
+
+            # Batch upgrade --check returns 1 if any file has blocking v1.2 issues
+            p_bad = Path(tmp) / "Bad.apx"
+            p_bad.write_text(SAMPLE_BLOCKING_V12_NODE, encoding="utf-8")
+            stdout_chk = StringIO()
+            with redirect_stdout(stdout_chk):
+                rc_chk = transform_main(["upgrade", "--check", str(p1), str(p_bad)])
+            self.assertEqual(rc_chk, 1)
+            self.assertIn(str(p_bad), stdout_chk.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
