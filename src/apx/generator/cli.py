@@ -129,7 +129,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--connection-count-api",
-        choices=("per_port", "node_wide", "both"),
+        choices=("per_port", "node_wide", "both", "none"),
         default="per_port",
         help="Which .cout/.cin connection-count query functions to emit (default: per_port).",
     )
@@ -175,7 +175,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 def _make_config(args: argparse.Namespace, callbacks: CallbackConfig | None) -> GeneratorConfig:
     dyn_style = cast(Literal["struct", "pointer"], args.dyn_bytes_style)
-    cnt_api = cast(Literal["per_port", "node_wide", "both"], args.connection_count_api)
+    cnt_api = cast(Literal["per_port", "node_wide", "both", "none"], args.connection_count_api)
     return GeneratorConfig(
         output_dir=args.output_dir,
         include_dir=args.include_dir,

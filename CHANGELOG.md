@@ -35,6 +35,8 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
   when an uncompressed `.apx` definition exceeds ISO C99's 4,095-byte string literal limit (keeping strict
   `-std=c99 -Wpedantic -Werror` builds clean).
 * Added multi-file in-place batch support to `apx-transform` (`upgrade`, `compact`, `normalize`, `mirror`).
+* Added `"none"` mode to `GeneratorConfig.connection_count_api` and `apx-gen --connection-count-api` to omit
+  per-port and node-wide connection-count query helpers, and documented all four modes in `docs/generator.rst`.
 
 ## [v0.5.5] - 2026-12-26
 

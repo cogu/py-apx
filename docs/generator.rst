@@ -110,6 +110,24 @@ ROM Compression and ECDSA P-256 Signing
 
      pip install "py-apx[crypto]"
 
+Port Connection-Count API
+-------------------------
+
+Control which ``.cout`` / ``.cin`` connection-count query helpers are emitted
+via ``GeneratorConfig.connection_count_api`` (or ``apx-gen
+--connection-count-api <mode>``):
+
+* ``"per_port"`` *(default)*: Emits ``ApxNode_IsConnected_<Node>_<Port>()`` and
+  ``ApxNode_GetConnectionCount_<Node>_<Port>()`` for every port.
+* ``"node_wide"``: Emits only two generic helpers,
+  ``ApxNode_GetProvidePortConnectionCount_<Node>(apx_port_id_t)`` and
+  ``ApxNode_GetRequirePortConnectionCount_<Node>(apx_port_id_t)``. Recommended
+  for large nodes with dozens or hundreds of ports to avoid generating
+  ``2 * N`` per-port functions.
+* ``"both"``: Emits both the per-port and node-wide helpers.
+* ``"none"``: Omits all per-port and node-wide port connection-count helpers
+  (leaving only ``ApxNode_IsConnected_<Node>()``).
+
 CMake Integration
 -----------------
 

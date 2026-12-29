@@ -204,6 +204,8 @@ class GeneratorConfig:  # pylint: disable=too-many-instance-attributes
               functions (for directions with at least one port) instead of per-port
               helpers.
             - ``"both"``: Emit both the node-wide and per-port query helpers.
+            - ``"none"``: Omit all per-port and node-wide port connection-count
+              query helpers (only ``ApxNode_IsConnected_<Node>()`` is emitted).
         compress_definition: When ``True``, pre-compress the canonical ``APX/1.3``
             definition using zlib/DEFLATE and emit ``m_compressed_definition`` with
             ``definition_data = NULL`` (omitting uncompressed text from ROM).
@@ -232,7 +234,7 @@ class GeneratorConfig:  # pylint: disable=too-many-instance-attributes
     include_version: bool = True
     dynamic_byte_array_style: Literal["struct", "pointer"] = "struct"
     stack_buffer_limit: int = 1024
-    connection_count_api: Literal["per_port", "node_wide", "both"] = "per_port"
+    connection_count_api: Literal["per_port", "node_wide", "both", "none"] = "per_port"
     compress_definition: bool = False
     embed_definition_sha256: bool = False
     sign_key_path: str | Path | None = None

@@ -1850,6 +1850,23 @@ int main(void)
                 proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
                 self.assertEqual(proc.returncode, 0, f"Large uncompressed node compile failed:\n{proc.stderr}")
 
+    def test_connection_count_api_none_omits_port_count_helpers(self) -> None:
+        node = apx.Node("QuietNode")
+        node.append(apx.ProvidePort("OutSig", "C", "=0"))
+        node.append(apx.RequirePort("InSig", "S", "=0"))
+        rendered = NodeGenerator(
+            GeneratorConfig(include_version=False, connection_count_api="none")
+        ).render_nodes([node])
+        hdr = rendered["ApxNode_QuietNode.h"]
+        src = rendered["ApxNode_QuietNode.c"]
+        self.assertIn("ApxNode_IsConnected_QuietNode(void)", hdr)
+        self.assertNotIn("ApxNode_IsConnected_QuietNode_OutSig", hdr)
+        self.assertNotIn("ApxNode_GetConnectionCount_QuietNode_OutSig", hdr)
+        self.assertNotIn("ApxNode_GetProvidePortConnectionCount_QuietNode", hdr)
+        self.assertNotIn("ApxNode_GetRequirePortConnectionCount_QuietNode", hdr)
+        self.assertNotIn("apx_static_node_get_provide_port_connection_count", src)
+        self.assertNotIn("apx_static_node_get_require_port_connection_count", src)
+
 
 if __name__ == "__main__":
     unittest.main()
