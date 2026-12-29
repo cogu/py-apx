@@ -2,5 +2,5 @@ sphinx
 furo
 sphinxcontrib-mermaid
 myst-parser
-cfile @ git+https://github.com/cogu/cfile.git@v0.5.3
-autosar @ git+https://github.com/cogu/autosar.git@v0.5.13
+cfile @ git+https://github.com/cogu/cfile.git@v0.5.4
+autosar @ git+https://github.com/cogu/autosar.git@v0.5.16

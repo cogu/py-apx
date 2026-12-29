@@ -5,8 +5,8 @@ description = "A framework for sending AUTOSAR signal data to non-AUTOSAR applic
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "cfile >=0.5.3",
-    "autosar >=0.5.13",
+    "cfile >=0.5.4",
+    "autosar >=0.5.16",
 ]
 
 [project.optional-dependencies]

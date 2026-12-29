@@ -26,9 +26,9 @@ Generating clean C code matching the golden reference static nodes in `c-apx` (`
 ### `autosar` (`autosar.model`) Enhancements
 * [x] **Programmatic (XML-Free) Construction in `autosar.model`** (`v0.5.13` — Completed on `feature/xml-free-type-model`):
   * Made `workspace` optional (`ImplementationModel(workspace=None)`), added `ImplementationModel.standalone(base_types="c99")` / `register_c99_base_types()`, `MemberSpec`, programmatic builders (`create_base_type`, `create_scalar_type`, `create_ref_type`, `create_array_type`, `create_record_type`, `add_record_member`, `create_union_type`, `create_pointer_type`), symbolic array dimensions (`size_symbol` / `c_dimensions`), and `get_ordered_implementation_types()`.
-* [ ] **Composite ValueSpecification Evaluation (`autosar v0.5.14` prerequisite for `py-apx v0.5.6`)**:
-  * Extend `autosar.model.value_evaluator` beyond `extract_scalar_value()` to recursively evaluate `ArrayValueSpecification`, `RecordValueSpecification`, string `TextValueSpecification`, `ApplicationValueSpecification`, and nested `ConstantReference` trees into native Python `int | float | bool | str | list | dict` initializers for APX port init values.
-  * Allow optional explicit `data_type_mapping_refs` on `ComponentModel` (for SWCs without an `SwcInternalBehavior` attaching a `DataTypeMappingSet`).
+* [x] **Composite ValueSpecification Evaluation & SWC Helpers (`autosar v0.5.14` — Completed)**:
+  * Extended `autosar.model.value_evaluator` (`evaluate_value()`, `resolve_compu_method()`, `rational_to_scaling()`, `extract_unit_display_name()`) to recursively evaluate composite `ValueSpecification` trees and extract scaling/value-table/unit metadata.
+  * Added optional explicit `data_type_mapping_refs`, `evaluate_init_value()`, `get_type_compu_method()`, and `get_type_limits()` on `ComponentModel`.
 
 ---
 

@@ -75,8 +75,8 @@ print(f"Created node '{model_node.name}' with {len(model_node.data_types)} types
 ## Requirements
 
 * Python 3.11+
-* [cfile](https://github.com/cogu/cfile) v0.5.3+
-* [autosar](https://github.com/cogu/autosar) v0.5.13+
+* [cfile](https://github.com/cogu/cfile) v0.5.4+
+* [autosar](https://github.com/cogu/autosar) v0.5.16+
 
 
 ## Python Module Hierarchy

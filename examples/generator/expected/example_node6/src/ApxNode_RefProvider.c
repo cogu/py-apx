@@ -229,7 +229,7 @@ static apx_static_node_desc_t const m_node_desc = {
     0xF3u, 0x28u, 0x04u, 0x4Fu, 0x72u, 0x32u, 0x59u, 0x87u, 0x6Eu, 0x2Bu, 0x3Fu, 0xECu, 0x23u, 0xDCu, 0xCBu, 0x39u,
   },
   RMF_SIGNATURE_TYPE_NONE,
-  {0u},
+  {0},
   APX_NUM_PROVIDE_PORTS,
   &m_provide_init_data[0],
   APX_OUT_PORT_DATA_LEN,

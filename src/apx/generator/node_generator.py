@@ -720,12 +720,12 @@ class NodeGenerator:
         sha_init = (
             _build_byte_array_initializer(packaged.sha256_digest)
             if packaged.sha256_digest is not None
-            else _C.array_initializer(["0u"], multiline=False)
+            else _C.array_initializer([], multiline=False)
         )
         sig_init = (
             _build_byte_array_initializer(packaged.ecdsa_p256_signature)
             if packaged.ecdsa_p256_signature is not None
-            else _C.array_initializer(["0u"], multiline=False)
+            else _C.array_initializer([], multiline=False)
         )
         desc_init = _C.struct_initializer([
             _C.str_literal(resolved.name),
