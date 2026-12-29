@@ -467,11 +467,11 @@ class AttributeParser(BaseParser):
         elif rs_state.arg_pos == 3:
             if self._match_char('-'):
                 unary_minus = True
-            result = self._parse_numerator(rs_state)
+            result = self._parse_numerator(unary_minus, rs_state)
         elif rs_state.arg_pos == 4:
             if self._match_char('-'):
                 unary_minus = True
-            result = self._parse_denominator(rs_state)
+            result = self._parse_denominator(unary_minus, rs_state)
         elif rs_state.arg_pos == 5:
             result = self._parse_unit(rs_state)
         else:
@@ -514,20 +514,14 @@ class AttributeParser(BaseParser):
         parse_state.offset = value
         return apx_base.Result.NO_ERROR
 
-    def _parse_numerator(self, parse_state: RationalScalingParseState) -> apx_base.Result:
-        unary_minus = False
-        if self._match_char('-'):
-            unary_minus = True
+    def _parse_numerator(self, unary_minus: bool, parse_state: RationalScalingParseState) -> apx_base.Result:
         value = self._parse_integer(unary_minus)
         if value is None:
             return apx_base.Result.PARSE_ERROR
         parse_state.numerator = value
         return apx_base.Result.NO_ERROR
 
-    def _parse_denominator(self, parse_state: RationalScalingParseState) -> apx_base.Result:
-        unary_minus = False
-        if self._match_char('-'):
-            unary_minus = True
+    def _parse_denominator(self, unary_minus: bool, parse_state: RationalScalingParseState) -> apx_base.Result:
         value = self._parse_integer(unary_minus)
         if value is None:
             return apx_base.Result.PARSE_ERROR
