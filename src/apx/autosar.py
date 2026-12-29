@@ -123,7 +123,7 @@ def _base_type_to_apx_code(base_type: rte_element.BaseType) -> str:
         return "b"
     if encoding == "UTF-8":
         return "A"
-    if encoding in ("ISO-8859-1", "ASCII", "LATIN-1"):
+    if encoding in ("ISO-8859-1", "ASCII", "LATIN-1") or native == "char":
         return "a"
     if encoding == str(ar_enum.BaseTypeEncoding.UNSIGNED).upper() and size in _UNSIGNED_SIZE_TO_CODE:
         return _UNSIGNED_SIZE_TO_CODE[size]
@@ -363,6 +363,34 @@ class _SwcApxBuilder:
             f"is not supported by APX IDL v1.3"
         )
 
+    def _convert_inline_type(self, impl_type: rte_element.ImplementationType) -> str:
+        """Convert an inline array-element or record-member type without registering synthetic ``T`` defs."""
+        if isinstance(impl_type, rte_element.RefType):
+            return self._convert_type(impl_type.impl_type, None)
+        if isinstance(impl_type, rte_element.ScalarType):
+            type_char = _base_type_to_apx_code(impl_type.base_type)
+            bounds = self._resolve_scalar_bounds(type_char, impl_type, None)
+            return f"{type_char}({bounds[0]},{bounds[1]})" if bounds is not None else type_char
+        if isinstance(impl_type, rte_element.ArrayType):
+            if len(impl_type.dimensions) != 1 or impl_type.element_type is None:
+                raise NotImplementedError(
+                    f"Multi-dimensional inline ArrayType '{impl_type.name}' {impl_type.dimensions} "
+                    f"is not supported by APX IDL v1.3"
+                )
+            elem_sig = self._convert_inline_type(impl_type.element_type)
+            suffix = f"[{impl_type.dimensions[0]}*]" if impl_type.is_variable_size else f"[{impl_type.dimensions[0]}]"
+            return f"{elem_sig}{suffix}"
+        if isinstance(impl_type, rte_element.RecordType):
+            field_parts: list[str] = []
+            for member in impl_type.sub_elements:
+                if not member.name or member.data_type is None:
+                    raise ValueError(f"RecordType '{impl_type.name}' contains an incomplete member")
+                field_parts.append(f'"{member.name}"{self._convert_inline_type(member.data_type)}')
+            return "{" + "".join(field_parts) + "}"
+        raise NotImplementedError(
+            f"Unsupported inline ImplementationType '{impl_type.name}' ({type(impl_type).__name__})"
+        )
+
     def _convert_array_type(
         self,
         array_type: rte_element.ArrayType,
@@ -376,7 +404,7 @@ class _SwcApxBuilder:
         elem_type = array_type.element_type
         if elem_type is None:
             raise ValueError(f"ArrayType '{array_type.name}' has no resolved element type")
-        elem_sig = self._convert_type(elem_type, None)
+        elem_sig = self._convert_inline_type(elem_type)
         arr_len = array_type.dimensions[0]
         suffix = f"[{arr_len}*]" if array_type.is_variable_size else f"[{arr_len}]"
         sig = f"{elem_sig}{suffix}"
@@ -396,7 +424,7 @@ class _SwcApxBuilder:
             elem_type = vsa_array.element_type
             if elem_type is None:
                 raise ValueError(f"VSA RecordType '{rec_type.name}' has no array element type")
-            elem_sig = self._convert_type(elem_type, None)
+            elem_sig = self._convert_inline_type(elem_type)
             sig = f"{elem_sig}[{vsa_array.dimensions[0]}*]"
             type_name = self._choose_type_name(rec_type, app_type, sig)
             self._register_type(type_name, f'T"{type_name}"{sig}')
@@ -406,7 +434,7 @@ class _SwcApxBuilder:
         for member in rec_type.sub_elements:
             if not member.name or member.data_type is None:
                 raise ValueError(f"RecordType '{rec_type.name}' contains an incomplete member")
-            member_sig = self._convert_type(member.data_type, None)
+            member_sig = self._convert_inline_type(member.data_type)
             field_parts.append(f'"{member.name}"{member_sig}')
         sig = "{" + "".join(field_parts) + "}"
         type_name = self._choose_type_name(rec_type, app_type, sig)
@@ -612,12 +640,14 @@ def from_component_model(
 
 def import_swc(
     workspace: ar_xml.Workspace,
-    swc_ref: str | ar_base.BaseRef,
+    swc_ref: str | ar_base.BaseRef | None,
     *,
     name: str | None = None,
     mirror: bool = False,
     sort: bool = True,
-    data_type_mapping_refs: str | ar_base.BaseRef | Sequence[str | ar_base.BaseRef] | None = None,
+    data_type_mapping_refs: (
+        str | ar_base.BaseRef | Sequence[str | ar_base.BaseRef | None] | None
+    ) = None,
     strict: bool = False,
 ) -> apx_model.Node:
     """Import an AUTOSAR AtomicSoftwareComponentType from a workspace as an APX node.
@@ -648,9 +678,11 @@ def import_swc(
         A finalized :class:`apx.model.Node`.
 
     Raises:
-        ValueError: If ``swc_ref`` is not found in ``workspace`` or does not
-            reference an :class:`~autosar.xml.element.AtomicSoftwareComponentType`.
+        ValueError: If ``swc_ref`` is ``None``, not found in ``workspace``, or
+            does not reference an :class:`~autosar.xml.element.AtomicSoftwareComponentType`.
     """
+    if swc_ref is None:
+        raise ValueError("swc_ref must not be None (ensure the SWC has been added to a workspace package)")
     ref_str = str(swc_ref)
     element = workspace.find(ref_str)
     if element is None:
@@ -659,10 +691,23 @@ def import_swc(
         raise ValueError(
             f"Expected AtomicSoftwareComponentType at '{ref_str}', got {type(element).__name__}"
         )
+    resolved_mapping_refs: str | ar_base.BaseRef | list[str | ar_base.BaseRef] | None
+    if data_type_mapping_refs is None or isinstance(data_type_mapping_refs, (str, ar_base.BaseRef)):
+        resolved_mapping_refs = data_type_mapping_refs
+    else:
+        cleaned_refs: list[str | ar_base.BaseRef] = []
+        for item in data_type_mapping_refs:
+            if item is None:
+                raise ValueError(
+                    "data_type_mapping_refs must not contain None "
+                    "(ensure each DataTypeMappingSet has been added to a workspace package)"
+                )
+            cleaned_refs.append(item)
+        resolved_mapping_refs = cleaned_refs
     comp_model = ar_model.ComponentModel.from_xml(
         workspace,
         element,
-        data_type_mapping_refs=data_type_mapping_refs,
+        data_type_mapping_refs=resolved_mapping_refs,
     )
     return from_component_model(comp_model, name=name, mirror=mirror, sort=sort, strict=strict)
 

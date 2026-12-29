@@ -101,6 +101,10 @@ Serializer for writing builder or semantic `Node` definitions into canonical `AP
 
 Pure node transformations (`mirror_node`, `join_nodes`, `split_node`) preserving transitive data type dependencies and pruning unused types.
 
+### `apx.autosar`
+
+AUTOSAR Software Component (SWC) importer (`apx.import_autosar_swc`, `apx.autosar.from_component_model`) converting `autosar.xml.Workspace` / `autosar.model.ComponentModel` ports, types, constraints, scaling, and init values into finalized `APX/1.3` nodes.
+
 ### `apx.cli`
 
 Installable offline IDL command-line tools (`apx-transform` and `apx-size`).

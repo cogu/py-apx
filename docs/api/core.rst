@@ -50,6 +50,13 @@ Node Transformations
 
 .. autofunction:: apx.transform.parse_port_name_list
 
+AUTOSAR SWC Import
+------------------
+
+.. autofunction:: apx.autosar.import_swc
+
+.. autofunction:: apx.autosar.from_component_model
+
 Base Enumerations & Types
 -------------------------
 

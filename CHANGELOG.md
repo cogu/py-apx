@@ -5,6 +5,33 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 
 ## [Unreleased]
 
+### Added
+
+* **APX IDL v1.3 Boolean Literal Initializers (`false` / `true`)**:
+  * Added lowercase `false` and `true` literal parsing in `AttributeParser`, strict boolean type validation in
+    `DataElement` initializer derivation and VM `Serializer` packing (rejecting `bool` values on non-boolean
+    types while keeping `0`/`1` valid for `b`), and `false`/`true` output in `Writer` for APX/1.3.
+* **AUTOSAR SWC -> APX Node Importer (`apx.autosar` & `apx.import_autosar_swc`)**:
+  * Added `apx.autosar.import_swc()`, `apx.autosar.from_component_model()`, and top-level
+    `apx.import_autosar_swc(workspace, swc_ref, *, name=None, mirror=False, sort=True, ...)` accepting string
+    references or `autosar` `BaseRef` wrappers and returning a finalized `apx.model.Node`.
+  * Supports `ImplementationDataType` and `ApplicationDataType` (via `DataTypeMappingSet`), single-element
+    (`<Port>`) and multi-element (`<Port>_<Element>`) `SenderReceiverInterface` ports, scalars, booleans,
+    fixed/variable-size arrays, VSA wrapper records, nested structs, Latin-1/UTF-8 strings, `DataConstraint`
+    limits, `CompuMethod` (`VT(...)`, `RS(...)`), and composite `ValueSpecification` init values.
+
+### Changed
+
+* Updated minimum dependencies to `cfile >= 0.5.4` and `autosar >= 0.5.16` and simplified unset `m_node_desc`
+  byte array initializers in `apx.generator` to use native `cfile` empty array initializers (`{0}`).
+
+### Fixed
+
+* Fixed `AttributeParser._post_value_handler()` dropping `parsing_completed` when a nested `{...}` initializer
+  was followed by another port attribute (such as `, P`).
+* Fixed `AttributeParser._parse_next_rational_scaling_arg()` dropping negative signs on `RS(...)` numerator and
+  denominator arguments.
+
 ## [v0.5.5] - 2026-12-26
 
 Ports the node-transformation utilities (`mirror`, `join`, `split`) onto `apx.model` and consolidates the

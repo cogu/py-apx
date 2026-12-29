@@ -9,6 +9,7 @@ Target package layout for `py-apx` `v0.5.0` (dependency order: `numheader` -> `r
 ```text
 src/apx/
 ├── __init__.py              # Public API re-exports (Client, Node, RequirePort, ProvidePort, DataType, Writer, ...)
+├── autosar.py               # AUTOSAR SWC -> APX IDL v1.3 importer (import_swc, from_component_model)
 ├── base.py                  # Shared enums/constants (Result, TypeCode, ...) and convenience constructors
 ├── client.py                # High-level Client API with O(1) port-ID callback dispatch
 ├── exception.py             # APX exceptions
