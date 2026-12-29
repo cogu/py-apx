@@ -432,10 +432,11 @@ class DataElement:
                 return apx_base.VALUE_LENGTH_ERROR, None
             if self.has_scalar_type_code:
                 for child_parsed_value in parsed_init_value:
-                    if is_scalar_value(child_parsed_value):
-                        derived_init_value.append(child_parsed_value)
-                    else:
+                    if not is_scalar_value(child_parsed_value) or (
+                        isinstance(child_parsed_value, bool) and self.type_code != apx_base.TypeCode.BOOL
+                    ):
                         return apx_base.VALUE_TYPE_ERROR, None
+                    derived_init_value.append(child_parsed_value)
             else:
                 return apx_base.NOT_IMPLEMENTED_ERROR, None
         return apx_base.NO_ERROR, derived_init_value
@@ -462,6 +463,8 @@ class DataElement:
 
     def _derive_scalar_init_value(self, parsed_init_value: Any) -> tuple[apx_base.Result, Any]:
         if is_scalar_value(parsed_init_value):
+            if isinstance(parsed_init_value, bool) and self.type_code != apx_base.TypeCode.BOOL:
+                return apx_base.VALUE_TYPE_ERROR, None
             return apx_base.NO_ERROR, parsed_init_value
         return apx_base.VALUE_TYPE_ERROR, None
 

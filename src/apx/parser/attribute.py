@@ -179,9 +179,26 @@ class AttributeParser(BaseParser):
             result, self.state.scalar_value = self.parse_string_literal()
             if result != apx_base.Result.NO_ERROR:
                 return result
+        elif c in ('f', 't'):
+            bool_val = self._parse_boolean_literal()
+            if bool_val is None:
+                return apx_base.Result.PARSE_ERROR
+            self.state.scalar_value = bool_val
         else:
-            return apx_base.Result.NOT_IMPLEMENTED_ERROR
+            return apx_base.Result.PARSE_ERROR
         return apx_base.Result.NO_ERROR
+
+    def _parse_boolean_literal(self) -> bool | None:
+        assert self.input is not None and self.read_position is not None
+        rem = self.input[self.read_position:]
+        for keyword, value in (('false', False), ('true', True)):
+            if rem.startswith(keyword):
+                end_pos = self.read_position + len(keyword)
+                if end_pos == len(self.input) or not (self.input[end_pos].isalnum() or self.input[end_pos] == '_'):
+                    self.read_position = end_pos
+                    return value
+                return None
+        return None
 
     @property
     def _is_initializer_list(self) -> bool:
@@ -269,7 +286,7 @@ class AttributeParser(BaseParser):
                             parsing_completed = True
                         else:
                             # Recursively attempt to find closing braces until stack is empty
-                            self._post_value_handler()
+                            return self._post_value_handler()
                     else:
                         raise RuntimeError("Parse stack unexpectedly empty")
                 else:

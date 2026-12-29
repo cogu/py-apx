@@ -223,12 +223,16 @@ class SerializerState:
         """
         if isinstance(self.value, list):
             for child in self.value:
-                if not isinstance(child, int):
+                if not isinstance(child, int) or (
+                    isinstance(child, bool) and self.type_code != apx_base.TypeCode.BOOL
+                ):
                     return apx_base.Result.VALUE_TYPE_ERROR
                 if child < lower_limit or child > upper_limit:
                     return apx_base.Result.VALUE_RANGE_ERROR
             return apx_base.Result.NO_ERROR
-        if isinstance(self.value, int):
+        if isinstance(self.value, int) and not (
+            isinstance(self.value, bool) and self.type_code != apx_base.TypeCode.BOOL
+        ):
             if self.value < lower_limit or self.value > upper_limit:
                 return apx_base.Result.VALUE_RANGE_ERROR
         else:
@@ -260,6 +264,8 @@ class SerializerState:
         """
         if self.type_code is None:
             return apx_base.Result.NOT_IMPLEMENTED_ERROR
+        if isinstance(self.value, bool) and self.type_code != apx_base.TypeCode.BOOL:
+            return apx_base.Result.VALUE_TYPE_ERROR
         assert self.buffer is not None
         range_checker = self.range_checkers.get(self.type_code, None)
         if range_checker is not None:
@@ -308,6 +314,9 @@ class SerializerState:
                 else:
                     return apx_base.Result.VALUE_CONVERSION_ERROR
         else:
+            for x in self.value:
+                if isinstance(x, bool):
+                    return apx_base.Result.VALUE_TYPE_ERROR
             values = self.value
         try:
             struct.pack_into(fmt_str, self.buffer.data, self.buffer.write_pos, *values)
@@ -319,13 +328,17 @@ class SerializerState:
     def _write_byte(self) -> apx_base.Result:
         if isinstance(self.value, (bytes, bytearray)):
             data = bytes(self.value)
+        elif isinstance(self.value, bool):
+            return apx_base.Result.VALUE_TYPE_ERROR
         elif isinstance(self.value, int):
             if self.value < 0 or self.value > 255:
                 return apx_base.Result.VALUE_RANGE_ERROR
             data = bytes([self.value])
         elif isinstance(self.value, list):
             for x in self.value:
-                if not isinstance(x, int) or x < 0 or x > 255:
+                if isinstance(x, bool) or not isinstance(x, int):
+                    return apx_base.Result.VALUE_TYPE_ERROR
+                if x < 0 or x > 255:
                     return apx_base.Result.VALUE_RANGE_ERROR
             data = bytes(self.value)
         else:

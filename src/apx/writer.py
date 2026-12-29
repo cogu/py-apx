@@ -395,7 +395,9 @@ class Writer:
 
     def _format_init_value_element(self, value: Any) -> str:
         if isinstance(value, bool):
-            return "1" if value else "0"
+            if self.minor_version == 2:
+                return "1" if value else "0"
+            return "true" if value else "false"
         elif isinstance(value, int):
             return str(value)
         elif isinstance(value, str):
