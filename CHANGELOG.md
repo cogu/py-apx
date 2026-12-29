@@ -5,6 +5,13 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 
 ## [Unreleased]
 
+## [v0.5.6] - 2026-12-29
+
+Adds APX IDL v1.3 lowercase boolean literal (`false`/`true`) initializer support, the AUTOSAR SWC -> APX
+importer (`apx.autosar` / `apx.import_autosar_swc`), multi-file batch support in `apx-transform`,
+`connection_count_api="none"`, and automatic byte-array fallback for uncompressed definitions larger than
+ISO C99's 4,095-byte string literal limit.
+
 ### Added
 
 * **APX IDL v1.3 Boolean Literal Initializers (`false` / `true`)**:
@@ -19,6 +26,10 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
     (`<Port>`) and multi-element (`<Port>_<Element>`) `SenderReceiverInterface` ports, scalars, booleans,
     fixed/variable-size arrays, VSA wrapper records, nested structs, Latin-1/UTF-8 strings, `DataConstraint`
     limits, `CompuMethod` (`VT(...)`, `RS(...)`), and composite `ValueSpecification` init values.
+* **Generator & CLI Enhancements**:
+  * Added `"none"` mode to `GeneratorConfig.connection_count_api` and `apx-gen --connection-count-api` to omit
+    per-port and node-wide connection-count query helpers, and documented all four modes in `docs/generator.rst`.
+  * Added multi-file in-place batch support to `apx-transform` (`upgrade`, `compact`, `normalize`, `mirror`).
 
 ### Changed
 
@@ -34,9 +45,6 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 * Automatically emit `static uint8_t const m_definition_data[]` instead of a C string literal in `apx.generator`
   when an uncompressed `.apx` definition exceeds ISO C99's 4,095-byte string literal limit (keeping strict
   `-std=c99 -Wpedantic -Werror` builds clean).
-* Added multi-file in-place batch support to `apx-transform` (`upgrade`, `compact`, `normalize`, `mirror`).
-* Added `"none"` mode to `GeneratorConfig.connection_count_api` and `apx-gen --connection-count-api` to omit
-  per-port and node-wide connection-count query helpers, and documented all four modes in `docs/generator.rst`.
 
 ## [v0.5.5] - 2026-12-26
 
