@@ -26,12 +26,12 @@ extern "C"
 struct apx_client_tag;
 struct apx_node_instance_tag;
 
-#define APX_DYNBYTES_PROVIDE_PORT_LARGERSP ((apx_port_id_t)0u)
-#define APX_DYNBYTES_PROVIDE_PORT_SMALLRSP ((apx_port_id_t)1u)
-#define APX_DYNBYTES_PROVIDE_PORT_UDSRSP ((apx_port_id_t)2u)
-#define APX_DYNBYTES_REQUIRE_PORT_LARGERQST ((apx_port_id_t)0u)
-#define APX_DYNBYTES_REQUIRE_PORT_SMALLRQST ((apx_port_id_t)1u)
-#define APX_DYNBYTES_REQUIRE_PORT_UDSRQST ((apx_port_id_t)2u)
+#define APX_DYNBYTES_PROVIDE_PORT_SMALLRSP ((apx_port_id_t)0u)
+#define APX_DYNBYTES_PROVIDE_PORT_UDSRSP ((apx_port_id_t)1u)
+#define APX_DYNBYTES_PROVIDE_PORT_LARGERSP ((apx_port_id_t)2u)
+#define APX_DYNBYTES_REQUIRE_PORT_SMALLRQST ((apx_port_id_t)0u)
+#define APX_DYNBYTES_REQUIRE_PORT_UDSRQST ((apx_port_id_t)1u)
+#define APX_DYNBYTES_REQUIRE_PORT_LARGERQST ((apx_port_id_t)2u)
 
 //////////////////////////////////////////////////////////////////////////////
 // PUBLIC FUNCTION PROTOTYPES
@@ -44,12 +44,12 @@ bool ApxNode_IsConnected_DynBytes(void);
 apx_port_count_t ApxNode_GetProvidePortConnectionCount_DynBytes(apx_port_id_t port_id);
 apx_port_count_t ApxNode_GetRequirePortConnectionCount_DynBytes(apx_port_id_t port_id);
 
-apx_error_t ApxNode_Write_DynBytes_LargeRsp(uint8_t const *data, uint32_t length);
 apx_error_t ApxNode_Write_DynBytes_SmallRsp(uint8_t const *data, uint8_t length);
 apx_error_t ApxNode_Write_DynBytes_UdsRsp(uint8_t const *data, uint16_t length);
-apx_error_t ApxNode_Read_DynBytes_LargeRqst(uint8_t *dest, uint32_t dest_capacity, uint32_t *length);
+apx_error_t ApxNode_Write_DynBytes_LargeRsp(uint8_t const *data, uint32_t length);
 apx_error_t ApxNode_Read_DynBytes_SmallRqst(uint8_t *dest, uint8_t dest_capacity, uint8_t *length);
 apx_error_t ApxNode_Read_DynBytes_UdsRqst(uint8_t *dest, uint16_t dest_capacity, uint16_t *length);
+apx_error_t ApxNode_Read_DynBytes_LargeRqst(uint8_t *dest, uint32_t dest_capacity, uint32_t *length);
 
 #ifdef __cplusplus
 }

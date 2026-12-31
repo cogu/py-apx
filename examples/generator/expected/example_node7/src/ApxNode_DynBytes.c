@@ -24,30 +24,30 @@
 #define APX_NUM_PROVIDE_PORTS 3u
 #define APX_NUM_REQUIRE_PORTS 3u
 
-#define APX_TX_OFFSET_LARGERSP 0u
-#define APX_TX_LEN_LARGERSP 68004u
-
-#define APX_TX_OFFSET_SMALLRSP 68004u
+#define APX_TX_OFFSET_SMALLRSP 0u
 #define APX_TX_LEN_SMALLRSP 129u
 
-#define APX_TX_OFFSET_UDSRSP 68133u
+#define APX_TX_OFFSET_UDSRSP 129u
 #define APX_TX_LEN_UDSRSP 4097u
 
-#define APX_RX_OFFSET_LARGERQST 0u
-#define APX_RX_LEN_LARGERQST 68004u
+#define APX_TX_OFFSET_LARGERSP 4226u
+#define APX_TX_LEN_LARGERSP 68004u
 
-#define APX_RX_OFFSET_SMALLRQST 68004u
+#define APX_RX_OFFSET_SMALLRQST 0u
 #define APX_RX_LEN_SMALLRQST 129u
 
-#define APX_RX_OFFSET_UDSRQST 68133u
+#define APX_RX_OFFSET_UDSRQST 129u
 #define APX_RX_LEN_UDSRQST 4097u
+
+#define APX_RX_OFFSET_LARGERQST 4226u
+#define APX_RX_LEN_LARGERQST 68004u
 
 //////////////////////////////////////////////////////////////////////////////
 // PRIVATE FUNCTION PROTOTYPES
 //////////////////////////////////////////////////////////////////////////////
-static void on_require_port_LargeRqst_written(void *arg, uint8_t const *data, apx_size_t size);
 static void on_require_port_SmallRqst_written(void *arg, uint8_t const *data, apx_size_t size);
 static void on_require_port_UdsRqst_written(void *arg, uint8_t const *data, apx_size_t size);
+static void on_require_port_LargeRqst_written(void *arg, uint8_t const *data, apx_size_t size);
 static void on_provide_port_count_written(void *arg, apx_port_id_t first_port_id, apx_size_t num_ports);
 static void on_require_port_count_written(void *arg, apx_port_id_t first_port_id, apx_size_t num_ports);
 
@@ -57,27 +57,27 @@ static void on_require_port_count_written(void *arg, apx_port_id_t first_port_id
 static char const m_definition_text[] =
   "APX/1.3\n"
   "N\"DynBytes\"\n"
-  "T\"LargeBytes_t\"B[68000*]\n"
   "T\"SmallBytes_t\"B[128*]\n"
   "T\"UdsPayload_t\"B[4095*]\n"
-  "P\"LargeRsp\"T[\"LargeBytes_t\"]:={}\n"
+  "T\"LargeBytes_t\"B[68000*]\n"
   "P\"SmallRsp\"T[\"SmallBytes_t\"]:={}\n"
   "P\"UdsRsp\"T[\"UdsPayload_t\"]:={}\n"
-  "R\"LargeRqst\"T[\"LargeBytes_t\"]:={}\n"
+  "P\"LargeRsp\"T[\"LargeBytes_t\"]:={}\n"
   "R\"SmallRqst\"T[\"SmallBytes_t\"]:={}\n"
-  "R\"UdsRqst\"T[\"UdsPayload_t\"]:={}\n";
+  "R\"UdsRqst\"T[\"UdsPayload_t\"]:={}\n"
+  "R\"LargeRqst\"T[\"LargeBytes_t\"]:={}\n";
 
 static uint32_t const m_require_port_offsets[APX_NUM_REQUIRE_PORTS + 1u] = {
-  APX_RX_OFFSET_LARGERQST,
   APX_RX_OFFSET_SMALLRQST,
   APX_RX_OFFSET_UDSRQST,
+  APX_RX_OFFSET_LARGERQST,
   APX_IN_PORT_DATA_LEN,
 };
 
 static apx_static_require_port_dispatch_func_t *const m_require_port_dispatch[APX_NUM_REQUIRE_PORTS] = {
-  on_require_port_LargeRqst_written, // 0
-  on_require_port_SmallRqst_written, // 1
-  on_require_port_UdsRqst_written, // 2
+  on_require_port_SmallRqst_written, // 0
+  on_require_port_UdsRqst_written, // 1
+  on_require_port_LargeRqst_written, // 2
 };
 
 static apx_static_node_desc_t const m_node_desc = {
@@ -147,35 +147,6 @@ apx_port_count_t ApxNode_GetRequirePortConnectionCount_DynBytes(apx_port_id_t po
   return apx_static_node_get_require_port_connection_count(m_node, port_id);
 }
 
-apx_error_t ApxNode_Write_DynBytes_LargeRsp(uint8_t const *data, uint32_t length)
-{
-  if ((length > 0u) && (data == NULL))
-  {
-    return APX_INVALID_ARGUMENT_ERROR;
-  }
-  if (m_node == NULL)
-  {
-    return APX_NULL_PTR_ERROR;
-  }
-  if (length > LARGE_BYTES_MAX_LEN)
-  {
-    return APX_VALUE_LENGTH_ERROR;
-  }
-  uint8_t *buf = (uint8_t *)calloc(1u, APX_TX_LEN_LARGERSP);
-  if (buf == NULL)
-  {
-    return APX_MEM_ERROR;
-  }
-  cutil_pack_u32_le(&buf[0], (uint32_t)length);
-  if (length > 0u)
-  {
-    memcpy(&buf[4u], data, length);
-  }
-  apx_error_t const rc = apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_LARGERSP, buf, APX_TX_LEN_LARGERSP);
-  free(buf);
-  return rc;
-}
-
 apx_error_t ApxNode_Write_DynBytes_SmallRsp(uint8_t const *data, uint8_t length)
 {
   if ((length > 0u) && (data == NULL))
@@ -229,9 +200,9 @@ apx_error_t ApxNode_Write_DynBytes_UdsRsp(uint8_t const *data, uint16_t length)
   return rc;
 }
 
-apx_error_t ApxNode_Read_DynBytes_LargeRqst(uint8_t *dest, uint32_t dest_capacity, uint32_t *length)
+apx_error_t ApxNode_Write_DynBytes_LargeRsp(uint8_t const *data, uint32_t length)
 {
-  if ((length == NULL) || ((dest_capacity > 0u) && (dest == NULL)))
+  if ((length > 0u) && (data == NULL))
   {
     return APX_INVALID_ARGUMENT_ERROR;
   }
@@ -239,32 +210,21 @@ apx_error_t ApxNode_Read_DynBytes_LargeRqst(uint8_t *dest, uint32_t dest_capacit
   {
     return APX_NULL_PTR_ERROR;
   }
-  uint8_t *buf = (uint8_t *)malloc(APX_RX_LEN_LARGERQST);
+  if (length > LARGE_BYTES_MAX_LEN)
+  {
+    return APX_VALUE_LENGTH_ERROR;
+  }
+  uint8_t *buf = (uint8_t *)calloc(1u, APX_TX_LEN_LARGERSP);
   if (buf == NULL)
   {
     return APX_MEM_ERROR;
   }
-  apx_error_t rc = apx_static_node_read_require_data(m_node, APX_RX_OFFSET_LARGERQST, buf, APX_RX_LEN_LARGERQST);
-  if (rc == APX_NO_ERROR)
+  cutil_pack_u32_le(&buf[0], (uint32_t)length);
+  if (length > 0u)
   {
-    uint32_t const wire_len = cutil_unpack_u32_le(&buf[0]);
-    if (wire_len > LARGE_BYTES_MAX_LEN)
-    {
-      rc = APX_VALUE_LENGTH_ERROR;
-    }
-    else if (wire_len > dest_capacity)
-    {
-      rc = APX_BUFFER_BOUNDARY_ERROR;
-    }
-    else
-    {
-      if (wire_len > 0u)
-      {
-        memcpy(dest, &buf[4u], wire_len);
-      }
-      *length = wire_len;
-    }
+    memcpy(&buf[4u], data, length);
   }
+  apx_error_t const rc = apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_LARGERSP, buf, APX_TX_LEN_LARGERSP);
   free(buf);
   return rc;
 }
@@ -342,26 +302,49 @@ apx_error_t ApxNode_Read_DynBytes_UdsRqst(uint8_t *dest, uint16_t dest_capacity,
   return rc;
 }
 
+apx_error_t ApxNode_Read_DynBytes_LargeRqst(uint8_t *dest, uint32_t dest_capacity, uint32_t *length)
+{
+  if ((length == NULL) || ((dest_capacity > 0u) && (dest == NULL)))
+  {
+    return APX_INVALID_ARGUMENT_ERROR;
+  }
+  if (m_node == NULL)
+  {
+    return APX_NULL_PTR_ERROR;
+  }
+  uint8_t *buf = (uint8_t *)malloc(APX_RX_LEN_LARGERQST);
+  if (buf == NULL)
+  {
+    return APX_MEM_ERROR;
+  }
+  apx_error_t rc = apx_static_node_read_require_data(m_node, APX_RX_OFFSET_LARGERQST, buf, APX_RX_LEN_LARGERQST);
+  if (rc == APX_NO_ERROR)
+  {
+    uint32_t const wire_len = cutil_unpack_u32_le(&buf[0]);
+    if (wire_len > LARGE_BYTES_MAX_LEN)
+    {
+      rc = APX_VALUE_LENGTH_ERROR;
+    }
+    else if (wire_len > dest_capacity)
+    {
+      rc = APX_BUFFER_BOUNDARY_ERROR;
+    }
+    else
+    {
+      if (wire_len > 0u)
+      {
+        memcpy(dest, &buf[4u], wire_len);
+      }
+      *length = wire_len;
+    }
+  }
+  free(buf);
+  return rc;
+}
+
 //////////////////////////////////////////////////////////////////////////////
 // PRIVATE FUNCTIONS
 //////////////////////////////////////////////////////////////////////////////
-static void on_require_port_LargeRqst_written(void *arg, uint8_t const *data, apx_size_t size)
-{
-  (void)arg;
-  if ((data == NULL) || (size < APX_RX_LEN_LARGERQST))
-  {
-    DynBytes_OnReadError_Cbk(APX_DYNBYTES_REQUIRE_PORT_LARGERQST, APX_INVALID_ARGUMENT_ERROR);
-    return;
-  }
-  uint32_t const len = cutil_unpack_u32_le(&data[0]);
-  if (len > LARGE_BYTES_MAX_LEN)
-  {
-    DynBytes_OnReadError_Cbk(APX_DYNBYTES_REQUIRE_PORT_LARGERQST, APX_VALUE_LENGTH_ERROR);
-    return;
-  }
-  DynBytes_LargeRqst_Cbk(&data[4u], len);
-}
-
 static void on_require_port_SmallRqst_written(void *arg, uint8_t const *data, apx_size_t size)
 {
   (void)arg;
@@ -394,6 +377,23 @@ static void on_require_port_UdsRqst_written(void *arg, uint8_t const *data, apx_
     return;
   }
   DynBytes_UdsRqst_Cbk(&data[2u], len);
+}
+
+static void on_require_port_LargeRqst_written(void *arg, uint8_t const *data, apx_size_t size)
+{
+  (void)arg;
+  if ((data == NULL) || (size < APX_RX_LEN_LARGERQST))
+  {
+    DynBytes_OnReadError_Cbk(APX_DYNBYTES_REQUIRE_PORT_LARGERQST, APX_INVALID_ARGUMENT_ERROR);
+    return;
+  }
+  uint32_t const len = cutil_unpack_u32_le(&data[0]);
+  if (len > LARGE_BYTES_MAX_LEN)
+  {
+    DynBytes_OnReadError_Cbk(APX_DYNBYTES_REQUIRE_PORT_LARGERQST, APX_VALUE_LENGTH_ERROR);
+    return;
+  }
+  DynBytes_LargeRqst_Cbk(&data[4u], len);
 }
 
 static void on_provide_port_count_written(void *arg, apx_port_id_t first_port_id, apx_size_t num_ports)

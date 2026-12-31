@@ -205,21 +205,61 @@ class TestNodeCreation(unittest.TestCase):
             node.append(pp)
         return node
 
-    def test_finalize_default_sorts_lists_alphabetically(self):
+    def test_finalize_default_preserves_order(self):
         node = self._create_unsorted_model_node()
         result = node.finalize()
+        self.assertEqual(result, apx_base.Result.NO_ERROR)
+        self.assertEqual([t.name for t in node.data_types], ['Zebra_T', 'Alpha_T', 'Beta_T'])
+        self.assertEqual([p.name for p in node.require_ports], ['ZuluPort', 'AlphaPort'])
+        self.assertEqual([p.name for p in node.provide_ports], ['YankeePort', 'BravoPort'])
+
+    def test_finalize_sort_true_sorts_lists_alphabetically(self):
+        node = self._create_unsorted_model_node()
+        result = node.finalize(sort=True)
         self.assertEqual(result, apx_base.Result.NO_ERROR)
         self.assertEqual([t.name for t in node.data_types], ['Alpha_T', 'Beta_T', 'Zebra_T'])
         self.assertEqual([p.name for p in node.require_ports], ['AlphaPort', 'ZuluPort'])
         self.assertEqual([p.name for p in node.provide_ports], ['BravoPort', 'YankeePort'])
 
-    def test_finalize_sort_false_preserves_order(self):
-        node = self._create_unsorted_model_node()
-        result = node.finalize(sort=False)
-        self.assertEqual(result, apx_base.Result.NO_ERROR)
-        self.assertEqual([t.name for t in node.data_types], ['Zebra_T', 'Alpha_T', 'Beta_T'])
-        self.assertEqual([p.name for p in node.require_ports], ['ZuluPort', 'AlphaPort'])
-        self.assertEqual([p.name for p in node.provide_ports], ['YankeePort', 'BravoPort'])
+    def test_node_parser_preserves_order_by_default_and_sorts_when_requested(self):
+        apx_text = (
+            'APX/1.3\n'
+            'N"OrderNode"\n'
+            'T"Zebra_T"C\n'
+            'T"Alpha_T"C\n'
+            'P"Yankee"T["Zebra_T"]:=0\n'
+            'P"Bravo"T["Alpha_T"]:=0\n'
+            'R"Zulu"C:=0\n'
+            'R"Alpha"C:=0\n'
+        )
+        parser = NodeParser()
+        preserved = parser.loads(apx_text)
+        self.assertEqual([t.name for t in preserved.data_types], ['Zebra_T', 'Alpha_T'])
+        self.assertEqual([p.name for p in preserved.provide_ports], ['Yankee', 'Bravo'])
+        self.assertEqual([p.name for p in preserved.require_ports], ['Zulu', 'Alpha'])
+
+        sorted_node = parser.loads(apx_text, sort=True)
+        self.assertEqual([t.name for t in sorted_node.data_types], ['Alpha_T', 'Zebra_T'])
+        self.assertEqual([p.name for p in sorted_node.provide_ports], ['Bravo', 'Yankee'])
+        self.assertEqual([p.name for p in sorted_node.require_ports], ['Alpha', 'Zulu'])
+
+        base_node = apx_base.Node('OrderNode')
+        base_node.append(apx_base.DataType('Zebra_T', 'C'))
+        base_node.append(apx_base.DataType('Alpha_T', 'C'))
+        base_node.append(apx_base.ProvidePort('Yankee', 'T["Zebra_T"]', '=0'))
+        base_node.append(apx_base.ProvidePort('Bravo', 'T["Alpha_T"]', '=0'))
+        base_node.append(apx_base.RequirePort('Zulu', 'C', '=0'))
+        base_node.append(apx_base.RequirePort('Alpha', 'C', '=0'))
+
+        from_base_default = parser.from_base_node(base_node)
+        self.assertEqual([t.name for t in from_base_default.data_types], ['Zebra_T', 'Alpha_T'])
+        self.assertEqual([p.name for p in from_base_default.provide_ports], ['Yankee', 'Bravo'])
+        self.assertEqual([p.name for p in from_base_default.require_ports], ['Zulu', 'Alpha'])
+
+        from_base_sorted = parser.from_base_node(base_node, sort=True)
+        self.assertEqual([t.name for t in from_base_sorted.data_types], ['Alpha_T', 'Zebra_T'])
+        self.assertEqual([p.name for p in from_base_sorted.provide_ports], ['Bravo', 'Yankee'])
+        self.assertEqual([p.name for p in from_base_sorted.require_ports], ['Alpha', 'Zulu'])
 
 
 if __name__ == '__main__':

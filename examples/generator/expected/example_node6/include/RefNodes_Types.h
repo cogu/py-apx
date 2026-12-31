@@ -146,9 +146,9 @@ typedef uint16_t WheelSpeedsElem_t;
 
 #define CAN_FRAME_ID_BYTES_LEN 4u
 
-#define WAYPOINT_LIST_LEN 4u
-
 #define WHEEL_SPEEDS_LEN 4u
+
+#define WAYPOINT_LIST_LEN 4u
 
 #ifdef __cplusplus
 }

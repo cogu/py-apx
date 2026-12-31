@@ -46,7 +46,7 @@ def main() -> None:
                 conn.receive_command(OpenFileCmd(address=cmd.file_info.address))
                 conn.pop_next_message()
 
-        # Server publishes .cin (2 require ports -> 4 bytes) and .in (EngineRpm + VehicleSpeed -> 4 bytes)
+        # Server publishes .cin (2 require ports -> 4 bytes) and .in (VehicleSpeed + EngineRpm -> 4 bytes)
         conn.receive_command(PublishFileCmd(FileInfo("Dashboard.cin", 4, PORT_COUNT_ADDRESS_START)))
         conn.pop_next_command()
         conn.receive_command(PublishFileCmd(FileInfo("Dashboard.in", 4, 0)))
@@ -55,8 +55,8 @@ def main() -> None:
         conn.receive_data(PORT_COUNT_ADDRESS_START, struct.pack("<HH", 1, 1))
         assert client.is_port_connected("VehicleSpeed")
 
-        # Coalesced update: EngineRpm = 3200, VehicleSpeed = 135 -> sets AlertActive = True
-        conn.receive_data(0, struct.pack("<HH", 3200, 135))
+        # Coalesced update: VehicleSpeed = 135, EngineRpm = 3200 -> sets AlertActive = True
+        conn.receive_data(0, struct.pack("<HH", 135, 3200))
         assert client.read("VehicleSpeed") == 135
         assert client.read("AlertActive") is True
         print("AlertActive:", client.read("AlertActive"))

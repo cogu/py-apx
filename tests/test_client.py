@@ -159,11 +159,11 @@ class TestClient(unittest.TestCase):
 
             addrs = self._handshake_and_open_all(client, conn)
 
-            # Sorted require ports in Dashboard: EngineRpm (0, 2B), Gear (2, 1B), VehicleSpeed (3, 2B)
-            conn.receive_data(addrs["in"], struct.pack("<HBH", 2500, 4, 80))
+            # Declared require ports in Dashboard: VehicleSpeed (0, 2B), EngineRpm (2, 2B), Gear (4, 1B)
+            conn.receive_data(addrs["in"], struct.pack("<HHB", 80, 2500, 4))
             self.assertEqual(rpm_updates, [2500])
             self.assertEqual(gear_updates, [4])
-            self.assertEqual(all_updates, [("EngineRpm", 2500), ("Gear", 4), ("VehicleSpeed", 80)])
+            self.assertEqual(all_updates, [("VehicleSpeed", 80), ("EngineRpm", 2500), ("Gear", 4)])
 
             # Read/write via str, PortInstance, model.Port, and int port_id
             backlight_port = client.find("BacklightLevel")
@@ -172,7 +172,7 @@ class TestClient(unittest.TestCase):
 
             self.assertEqual(client.read(speed_port), 80)
             self.assertEqual(client.read(speed_port.model_port), 80)
-            self.assertEqual(client.read(0), 2500)  # require port_id 0 = EngineRpm
+            self.assertEqual(client.read(0), 80)  # require port_id 0 = VehicleSpeed
 
             client.write(backlight_port, 75)
             self.assertEqual(client.read("BacklightLevel"), 75)

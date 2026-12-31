@@ -19,11 +19,11 @@ extern "C"
 //////////////////////////////////////////////////////////////////////////////
 // PUBLIC CONSTANTS AND DATA TYPES
 //////////////////////////////////////////////////////////////////////////////
-#define LARGE_BYTES_MAX_LEN ((uint32_t)68000u)
-
 #define SMALL_BYTES_MAX_LEN ((uint8_t)128u)
 
 #define UDS_PAYLOAD_MAX_LEN ((uint16_t)4095u)
+
+#define LARGE_BYTES_MAX_LEN ((uint32_t)68000u)
 
 #ifdef __cplusplus
 }

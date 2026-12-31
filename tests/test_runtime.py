@@ -76,13 +76,13 @@ class TestNodeInstanceCompilation(unittest.TestCase):
         ni = NodeInstance(model_node)
 
         self.assertEqual(ni.name, "VehicleNode")
-        # Sorted finalize order: Counter (1B), Position (4B) -> 5B
+        # Declared order: Counter (1B), Position (4B) -> 5B
         self.assertEqual([p.name for p in ni.provide_ports], ["Counter", "Position"])
         self.assertEqual(ni.node_data.out_size, 5)
         self.assertEqual(ni.node_data.cout_size, 4)
 
-        # Sorted finalize order: Gear (1B), Label (8B), Speed (2B) -> 11B
-        self.assertEqual([p.name for p in ni.require_ports], ["Gear", "Label", "Speed"])
+        # Declared order: Speed (2B), Gear (1B), Label (8B) -> 11B
+        self.assertEqual([p.name for p in ni.require_ports], ["Speed", "Gear", "Label"])
         self.assertEqual(ni.node_data.in_size, 11)
         self.assertEqual(ni.node_data.cin_size, 6)
 
@@ -251,18 +251,18 @@ class TestNodeManagerSession(unittest.TestCase):
         conn.receive_command(AcceptHeaderCmd(connection_id=3))
         conn.pop_sent_frames()
 
-        # Publish and open .in (Gear:1B @0, Label:8B @1, Speed:2B @9 -> 11B total)
+        # Publish and open .in (Speed:2B @0, Gear:1B @2, Label:8B @3 -> 11B total)
         conn.receive_command(PublishFileCmd(FileInfo(name="VehicleNode.in", size=11, address=0)))
         conn.pop_next_command()
 
         # Coalesced write covering all 3 require ports at once
-        payload = struct.pack("<B", 3) + b"Drive\x00\x00\x00" + struct.pack("<H", 88)
+        payload = struct.pack("<HB", 88, 3) + b"Drive\x00\x00\x00"
         conn.receive_data(0, payload)
-        self.assertEqual(received, [("Gear", 3), ("Label", "Drive"), ("Speed", 88)])
+        self.assertEqual(received, [("Speed", 88), ("Gear", 3), ("Label", "Drive")])
 
-        # Partial write covering only Speed (offset 9, size 2)
+        # Partial write covering only Speed (offset 0, size 2)
         received.clear()
-        conn.receive_data(9, struct.pack("<H", 105))
+        conn.receive_data(0, struct.pack("<H", 105))
         self.assertEqual(received, [("Speed", 105)])
 
         # Revoking .cin resets require counts
@@ -271,11 +271,11 @@ class TestNodeManagerSession(unittest.TestCase):
         cin_addr = PORT_COUNT_ADDRESS_START
         conn.receive_command(PublishFileCmd(FileInfo(name="VehicleNode.cin", size=6, address=cin_addr)))
         conn.pop_next_command()
-        conn.receive_data(cin_addr, struct.pack("<HHH", 1, 0, 1))
-        self.assertEqual(counts, [("Gear", 1), ("Speed", 1)])
+        conn.receive_data(cin_addr, struct.pack("<HHH", 1, 1, 0))
+        self.assertEqual(counts, [("Speed", 1), ("Gear", 1)])
 
         conn.receive_command(RevokeFileCmd(address=cin_addr))
-        self.assertEqual(counts, [("Gear", 1), ("Speed", 1), ("Gear", 0), ("Speed", 0)])
+        self.assertEqual(counts, [("Speed", 1), ("Gear", 1), ("Speed", 0), ("Gear", 0)])
         self.assertEqual(ni.get_port_count("Gear"), 0)
         self.assertEqual(ni.get_port_count("Speed"), 0)
 

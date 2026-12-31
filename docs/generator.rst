@@ -93,6 +93,10 @@ or a multi-node mapping keyed by APX node name:
      }
    }
 
+* ``--sort``: Sort data types, provide ports, and require ports alphabetically
+  by name before generating. By default, ``apx-gen`` preserves the exact order
+  declared in each input ``.apx`` file.
+
 ROM Compression and ECDSA P-256 Signing
 ---------------------------------------
 

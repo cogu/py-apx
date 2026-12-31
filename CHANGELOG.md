@@ -5,6 +5,27 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 
 ## [Unreleased]
 
+### Changed
+
+* **Preserve Input Port & Type Order by Default (`sort=False`)**:
+  * Changed `apx.model.Node.finalize()`, `NodeParser.loads()`, and `NodeParser.from_base_node()` to default to
+    `sort=False` (matching `c-apx` and `py-apx v0.4.x`) so parsing `.apx` files, attaching live client nodes, and
+    generating static C code with `apx-gen` / `NodeGenerator` preserve the declared port and type order instead of
+    silently re-sorting alphabetically.
+  * Explicit sorting remains the default on transformation and import workflows (`apx-transform` and
+    `apx.import_autosar_swc`).
+
+### Added
+
+* **`apx-gen --sort`**:
+  * Added an opt-in `--sort` CLI flag to `apx-gen` for sorting data types, provide ports, and require ports
+    alphabetically by name before code generation.
+* **Documentation**:
+  * Rewrote `README.md` with working `v0.5.x` GitHub installation instructions, CLI quick start, and `apx.Client`
+    example.
+  * Added beginner-friendly APX concepts guide (`docs/concepts.rst`), installation guide (`docs/installation.rst`),
+    and contributor guide (`docs/development.rst`).
+
 ## [v0.5.6] - 2026-12-29
 
 Adds APX IDL v1.3 lowercase boolean literal (`false`/`true`) initializer support, the AUTOSAR SWC -> APX

@@ -20,7 +20,7 @@
 // PRIVATE CONSTANTS AND DATA TYPES
 //////////////////////////////////////////////////////////////////////////////
 #define APX_UNCOMPRESSED_DEFINITION_LEN 1759u
-#define APX_COMPRESSED_DEFINITION_LEN 742u
+#define APX_COMPRESSED_DEFINITION_LEN 731u
 
 #define APX_OUT_PORT_DATA_LEN 222u
 #define APX_IN_PORT_DATA_LEN 4u
@@ -31,87 +31,87 @@
 #define APX_TX_OFFSET_AMBIENTTEMP 0u
 #define APX_TX_LEN_AMBIENTTEMP 1u
 
-#define APX_TX_OFFSET_CANFRAMEIDBYTES 1u
-#define APX_TX_LEN_CANFRAMEIDBYTES 4u
-
-#define APX_TX_OFFSET_CONTROLBYTE 5u
-#define APX_TX_LEN_CONTROLBYTE 1u
-
-#define APX_TX_OFFSET_DIAGEVENT 6u
-#define APX_TX_LEN_DIAGEVENT 13u
-
-#define APX_TX_OFFSET_DIAGLOG 19u
-#define APX_TX_LEN_DIAGLOG 53u
-
-#define APX_TX_OFFSET_DRIVERTAG 72u
-#define APX_TX_LEN_DRIVERTAG 11u
-
-#define APX_TX_OFFSET_ENERGYDELTA 83u
-#define APX_TX_LEN_ENERGYDELTA 8u
-
-#define APX_TX_OFFSET_ENGINERPM 91u
-#define APX_TX_LEN_ENGINERPM 2u
-
-#define APX_TX_OFFSET_FAULTACTIVE 93u
-#define APX_TX_LEN_FAULTACTIVE 1u
-
-#define APX_TX_OFFSET_GEARMODE 94u
+#define APX_TX_OFFSET_GEARMODE 1u
 #define APX_TX_LEN_GEARMODE 1u
 
-#define APX_TX_OFFSET_ODOMETERKM 95u
-#define APX_TX_LEN_ODOMETERKM 4u
-
-#define APX_TX_OFFSET_PAYLOADBLOB 99u
-#define APX_TX_LEN_PAYLOADBLOB 9u
-
-#define APX_TX_OFFSET_SAMPLEHISTORY 108u
-#define APX_TX_LEN_SAMPLEHISTORY 13u
-
-#define APX_TX_OFFSET_SENSORFRAME 121u
-#define APX_TX_LEN_SENSORFRAME 20u
-
-#define APX_TX_OFFSET_STATIONNAME 141u
-#define APX_TX_LEN_STATIONNAME 12u
-
-#define APX_TX_OFFSET_STATUSTEXT 153u
-#define APX_TX_LEN_STATUSTEXT 17u
-
-#define APX_TX_OFFSET_STEERINGANGLE 170u
+#define APX_TX_OFFSET_STEERINGANGLE 2u
 #define APX_TX_LEN_STEERINGANGLE 2u
 
-#define APX_TX_OFFSET_TIMESTAMPNS 172u
-#define APX_TX_LEN_TIMESTAMPNS 8u
+#define APX_TX_OFFSET_ENGINERPM 4u
+#define APX_TX_LEN_ENGINERPM 2u
 
-#define APX_TX_OFFSET_TORQUENM 180u
+#define APX_TX_OFFSET_TORQUENM 6u
 #define APX_TX_LEN_TORQUENM 4u
 
-#define APX_TX_OFFSET_VEHICLEPOSITION 184u
-#define APX_TX_LEN_VEHICLEPOSITION 6u
+#define APX_TX_OFFSET_ODOMETERKM 10u
+#define APX_TX_LEN_ODOMETERKM 4u
 
-#define APX_TX_OFFSET_VINPREFIX 190u
+#define APX_TX_OFFSET_ENERGYDELTA 14u
+#define APX_TX_LEN_ENERGYDELTA 8u
+
+#define APX_TX_OFFSET_TIMESTAMPNS 22u
+#define APX_TX_LEN_TIMESTAMPNS 8u
+
+#define APX_TX_OFFSET_FAULTACTIVE 30u
+#define APX_TX_LEN_FAULTACTIVE 1u
+
+#define APX_TX_OFFSET_CONTROLBYTE 31u
+#define APX_TX_LEN_CONTROLBYTE 1u
+
+#define APX_TX_OFFSET_CANFRAMEIDBYTES 32u
+#define APX_TX_LEN_CANFRAMEIDBYTES 4u
+
+#define APX_TX_OFFSET_PAYLOADBLOB 36u
+#define APX_TX_LEN_PAYLOADBLOB 9u
+
+#define APX_TX_OFFSET_VINPREFIX 45u
 #define APX_TX_LEN_VINPREFIX 8u
 
-#define APX_TX_OFFSET_WAYPOINTS 198u
+#define APX_TX_OFFSET_STATIONNAME 53u
+#define APX_TX_LEN_STATIONNAME 12u
+
+#define APX_TX_OFFSET_DRIVERTAG 65u
+#define APX_TX_LEN_DRIVERTAG 11u
+
+#define APX_TX_OFFSET_STATUSTEXT 76u
+#define APX_TX_LEN_STATUSTEXT 17u
+
+#define APX_TX_OFFSET_WHEELSPEEDS 93u
+#define APX_TX_LEN_WHEELSPEEDS 8u
+
+#define APX_TX_OFFSET_SAMPLEHISTORY 101u
+#define APX_TX_LEN_SAMPLEHISTORY 13u
+
+#define APX_TX_OFFSET_DIAGEVENT 114u
+#define APX_TX_LEN_DIAGEVENT 13u
+
+#define APX_TX_OFFSET_VEHICLEPOSITION 127u
+#define APX_TX_LEN_VEHICLEPOSITION 6u
+
+#define APX_TX_OFFSET_SENSORFRAME 133u
+#define APX_TX_LEN_SENSORFRAME 20u
+
+#define APX_TX_OFFSET_WAYPOINTS 153u
 #define APX_TX_LEN_WAYPOINTS 16u
 
-#define APX_TX_OFFSET_WHEELSPEEDS 214u
-#define APX_TX_LEN_WHEELSPEEDS 8u
+#define APX_TX_OFFSET_DIAGLOG 169u
+#define APX_TX_LEN_DIAGLOG 53u
 
 #define APX_RX_OFFSET_CONSUMERACK 0u
 #define APX_RX_LEN_CONSUMERACK 4u
 
 #define APX_WIRE_SIZE_DIAGEVENT_T 13u
-#define APX_WIRE_SIZE_SENSORFRAME_T 20u
 #define APX_WIRE_SIZE_COORD2D_T 4u
 #define APX_WIRE_SIZE_VEHICLEPOSITION_T 6u
+#define APX_WIRE_SIZE_SENSORFRAME_T 20u
 
 //////////////////////////////////////////////////////////////////////////////
 // PRIVATE FUNCTION PROTOTYPES
 //////////////////////////////////////////////////////////////////////////////
 static apx_error_t pack_DiagEvent_t(uint8_t *buf, apx_size_t size, DiagEvent_t const *val);
-static apx_error_t pack_SensorFrame_t(uint8_t *buf, apx_size_t size, SensorFrame_t const *val);
 static apx_error_t pack_Coord2D_t(uint8_t *buf, apx_size_t size, Coord2D_t const *val);
 static apx_error_t pack_VehiclePosition_t(uint8_t *buf, apx_size_t size, VehiclePosition_t const *val);
+static apx_error_t pack_SensorFrame_t(uint8_t *buf, apx_size_t size, SensorFrame_t const *val);
 static apx_error_t unpack_ConsumerAck(uint8_t const *buf, apx_size_t size, uint32_t *val);
 static void on_require_port_ConsumerAck_written(void *arg, uint8_t const *data, apx_size_t size);
 static void on_provide_port_count_written(void *arg, apx_port_id_t first_port_id, apx_size_t num_ports);
@@ -121,84 +121,83 @@ static void on_require_port_count_written(void *arg, apx_port_id_t first_port_id
 // PRIVATE VARIABLES
 //////////////////////////////////////////////////////////////////////////////
 static uint8_t const m_compressed_definition[APX_COMPRESSED_DEFINITION_LEN] = {
-  0x78u, 0xDAu, 0x6Du, 0x93u, 0x51u, 0x6Fu, 0xDAu, 0x30u, 0x10u, 0xC7u, 0xDFu, 0xFBu, 0x29u, 0x26u, 0x3Fu, 0x41u,
-  0x45u, 0xB7u, 0x00u, 0x65u, 0x62u, 0x95u, 0xFAu, 0x90u, 0x42u, 0xBBu, 0x56u, 0x63u, 0x2Cu, 0x2Bu, 0x88u, 0xB6u,
-  0x42u, 0xD1u, 0x64u, 0xC8u, 0x95u, 0x5Au, 0x4Du, 0x62u, 0xEAu, 0x18u, 0x54u, 0x54u, 0xF5u, 0xBBu, 0xEFu, 0xCEu,
-  0x76u, 0x48u, 0x4Cu, 0xCBu, 0x03u, 0x84u, 0xBBu, 0x7Fu, 0xCEu, 0x77u, 0xE7u, 0xFFu, 0x2Fu, 0x8Cu, 0xEEu, 0xBFu,
-  0xB5u, 0xBFu, 0x76u, 0x8Fu, 0xC6u, 0xECu, 0x16u, 0x1Eu, 0x23u, 0x25u, 0xB7u, 0x22u, 0x01u, 0xC5u, 0x8Eu, 0xA6u,
-  0x2Cu, 0xCCu, 0x16u, 0x02u, 0x72u, 0x3Du, 0x85u, 0x6Cu, 0xFDu, 0x4Fu, 0xB3u, 0x65u, 0xE3u, 0xE4u, 0x34u, 0x68u,
-  0xB5u, 0x3Bu, 0xBDu, 0x26u, 0xA6u, 0x06u, 0x3Cu, 0xBFu, 0x52u, 0x3Cu, 0x83u, 0x9Bu, 0xE4u, 0x62u, 0xA7u, 0xA1u,
-  0xC0u, 0xF4u, 0xC5u, 0xFCu, 0x34u, 0xA6u, 0x84u, 0xCCu, 0xB5u, 0x92u, 0x29u, 0x45u, 0x29u, 0x68u, 0x22u, 0x52u,
-  0x25u, 0x9Du, 0x21u, 0xFEu, 0x7Bu, 0x63u, 0xF7u, 0xACu, 0x68u, 0x9Cu, 0xB4u, 0x83u, 0x00u, 0xEBu, 0xE0u, 0x57u,
-  0x93u, 0x3Du, 0xF8u, 0xFFu, 0xDFu, 0x51u, 0x3Eu, 0x14u, 0x7Cu, 0x75u, 0xB9u, 0xC5u, 0x63u, 0xCDu, 0x0Bu, 0x03u,
-  0x99u, 0x00u, 0x9Bu, 0x34u, 0x82u, 0xD6u, 0x0Fu, 0xFCu, 0x34u, 0xD9u, 0x88u, 0x2Fu, 0x20u, 0x65u, 0xE1u, 0xBCu,
-  0x7Fu, 0x1Cu, 0xB3u, 0x09u, 0x6Cu, 0x41u, 0x09u, 0xBDu, 0x63u, 0x03u, 0x4Cu, 0x77u, 0x9Bu, 0x2Cu, 0x5Cu, 0x6Au,
-  0xB1u, 0x05u, 0xB6u, 0x28u, 0x8Bu, 0x8Cu, 0xE4u, 0x0Au, 0x4Bu, 0x4Cu, 0xE7u, 0x5Eu, 0xC5u, 0x78u, 0x7Eu, 0x7Au,
-  0x4Cu, 0x6Du, 0x0Eu, 0x15u, 0x6Au, 0xD5u, 0x94u, 0x93u, 0x84u, 0xCFu, 0xDBu, 0x81u, 0x09u, 0x5Eu, 0xE6u, 0xA0u,
-  0x56u, 0xBBu, 0x21u, 0xA4u, 0x9Au, 0x63u, 0xF8u, 0xA5u, 0x71u, 0xD2u, 0x0Bu, 0xCAu, 0x4Fu, 0xABu, 0x7Au, 0x6Cu,
-  0x1Au, 0xE5u, 0x4Au, 0xE4u, 0x70u, 0xBBu, 0xCEu, 0x50u, 0x47u, 0xDDu, 0x75u, 0xCAu, 0xC4u, 0x15u, 0xDFu, 0xA4u,
-  0xDAu, 0x76u, 0x82u, 0xA9u, 0x05u, 0x46u, 0x7Eu, 0x02u, 0x57u, 0xBFu, 0x71u, 0x0Au, 0xFCu, 0x6Bu, 0x1Bu, 0x3Du,
-  0x9Bu, 0x4Du, 0x1Bu, 0x2Cu, 0xE2u, 0xEAu, 0x99u, 0xB5u, 0xBEu, 0xE0u, 0xC6u, 0xB1u, 0x8Du, 0x02u, 0xE8u, 0x71u,
-  0x0Cu, 0x1Bu, 0xADu, 0x78u, 0x4Au, 0x8Fu, 0xA6u, 0x3Bu, 0x46u, 0xF5u, 0xFEu, 0x24u, 0x32u, 0x03u, 0x0Du, 0xEAu,
-  0x17u, 0x9Du, 0x34u, 0x6Au, 0xD8u, 0x3Du, 0xB9u, 0xB3u, 0x22u, 0xBEu, 0x4Bu, 0x25u, 0x4Fu, 0x2Eu, 0x52u, 0xB9u,
-  0x30u, 0xFBu, 0xEFu, 0x9Bu, 0x21u, 0x26u, 0x3Cu, 0x5Bu, 0xA7u, 0x70u, 0x2Du, 0x0Au, 0x2Du, 0xD5u, 0x0Eu, 0xE3u,
-  0x85u, 0x19u, 0x83u, 0xFAu, 0x6Fu, 0xCEu, 0xBFu, 0x5Bu, 0x05u, 0xE4u, 0x85u, 0x54u, 0xE6u, 0xFAu, 0xCCu, 0x8Eu,
-  0xAFu, 0x81u, 0xD3u, 0x85u, 0xD3u, 0x05u, 0x62u, 0x3Fu, 0x3Cu, 0x11u, 0xF9u, 0xAAu, 0xF0u, 0x5Eu, 0xEBu, 0xC6u,
-  0xE5u, 0x59u, 0xB4u, 0x4Eu, 0xFFu, 0x58u, 0xBAu, 0x87u, 0x17u, 0x36u, 0xA0u, 0xA5u, 0x4Fu, 0x34u, 0xD7u, 0x42u,
-  0xE6u, 0x63u, 0x5Bu, 0x37u, 0x9Cu, 0xB7u, 0x3Bu, 0xB1u, 0x8Bu, 0x6Eu, 0x8Au, 0x29u, 0xBCu, 0x6Au, 0x1Bu, 0x74u,
-  0x3Du, 0x68u, 0xC0u, 0xCBu, 0xCBu, 0x57u, 0x61u, 0xBEu, 0x4Au, 0xC1u, 0x76u, 0x59u, 0xD9u, 0x00u, 0xF3u, 0x53u,
-  0x91u, 0x41u, 0xA1u, 0x71u, 0x94u, 0x31u, 0x79u, 0xEBu, 0x2Fu, 0x45u, 0xA4u, 0x7Au, 0xD9u, 0xC0u, 0x98u, 0xF6u,
-  0x90u, 0x5Au, 0x71u, 0x50u, 0x6Eu, 0x83u, 0x5Eu, 0x98u, 0xC1u, 0x93u, 0x58u, 0xA6u, 0x10u, 0xC9u, 0x42u, 0x50u,
-  0x13u, 0xCEu, 0x3Cu, 0xE8u, 0x3Cu, 0x6Au, 0xB9u, 0xB2u, 0x60u, 0x6Cu, 0xA6u, 0xC5u, 0x83u, 0xCDu, 0xB5u, 0x75u,
-  0x7Bu, 0x68u, 0x2Au, 0x6Au, 0x7Du, 0x26u, 0xF2u, 0x48u, 0xC1u, 0xA3u, 0x78u, 0x35u, 0x76u, 0xE8u, 0x53u, 0x87u,
-  0x77u, 0x7Cu, 0xB7u, 0x96u, 0x22u, 0xD7u, 0x23u, 0xDCu, 0xA4u, 0xF5u, 0x51u, 0xADu, 0x8Au, 0xF5u, 0xFAu, 0xDDu,
-  0x13u, 0x40u, 0x3Au, 0x59u, 0x03u, 0x24u, 0x85u, 0xF3u, 0x01u, 0xB9u, 0xA4u, 0x49u, 0xC9u, 0xA8u, 0x0Eu, 0x0Fu,
-  0xBDu, 0xECu, 0xB3u, 0x14u, 0x9Fu, 0x9Du, 0x77u, 0x02u, 0x14u, 0x1Du, 0x60u, 0x64u, 0x4Eu, 0xF9u, 0x40u, 0x16u,
-  0x55u, 0xABu, 0x61u, 0x65u, 0x5Bu, 0xA9u, 0x53u, 0x46u, 0x82u, 0xBDu, 0xC9u, 0x3Fu, 0x38u, 0xFEu, 0xECu, 0xFCu,
-  0x2Du, 0x40u, 0x4Fu, 0xA1u, 0xAFu, 0xF0u, 0x27u, 0x78u, 0x77u, 0x5Au, 0xA4u, 0xA3u, 0x54u, 0x5Au, 0x50u, 0x48u,
-  0x67u, 0x92u, 0x25u, 0x19u, 0x26u, 0x5Du, 0xC3u, 0x04u, 0x05u, 0x8Cu, 0xA1u, 0xA0u, 0x46u, 0x09u, 0x49u, 0x7Cu,
-  0x68u, 0x50u, 0x14u, 0x18u, 0x8Du, 0xE3u, 0xC3u, 0x2Au, 0x2Au, 0x58u, 0x30u, 0xDFu, 0x0Fu, 0x48u, 0x51u, 0x03u,
-  0x85u, 0x34u, 0x3Eu, 0x37u, 0xAEu, 0x4Au, 0x89u, 0x0Eu, 0x09u, 0x6Au, 0x18u, 0xB9u, 0x6Cu, 0x85u, 0x06u, 0xE5u,
-  0x3Du, 0x50u, 0x9Cu, 0xA2u, 0xE6u, 0xD4u, 0x4Fu, 0x8Cu, 0xEBu, 0xE6u, 0xF5u, 0x78u, 0x21u, 0xD9u, 0x21u, 0x40u,
-  0x7Bu, 0x61u, 0x85u, 0x8Du, 0x91u, 0x79u, 0x14u, 0xD1u, 0x15u, 0xD4u, 0xFCu, 0x6Fu, 0x04u, 0x1Eu, 0x0Eu, 0xB4u,
-  0xBDu, 0x9Bu, 0x24u, 0x05u, 0xE6u, 0x84u, 0x16u, 0x89u, 0x52u, 0xB7u, 0x07u, 0xA4u, 0x5Cu, 0xB2u, 0xC7u, 0x87u,
-  0x55u, 0xF9u, 0xC0u, 0xB8u, 0x11u, 0x6Bu, 0x9Cu, 0x90u, 0xCAu, 0xC7u, 0xA6u, 0xD4u, 0x38u, 0x72u, 0x8Cu, 0xA0u,
-  0xA2u, 0xC8u, 0x65u, 0x0Fu, 0xC0u, 0x21u, 0xD1u, 0x47u, 0x96u, 0x68u, 0x07u, 0x6Fu, 0xC6u, 0x3Eu, 0xCEu, 0x42u,
-  0x7Bu, 0x60u, 0x8Cu, 0xBEu, 0x46u, 0x0Fu, 0x0Du, 0xF0u, 0x30u, 0xB3u, 0x5Cu, 0xD2u, 0x20u, 0x25u, 0x46u, 0xA6u,
-  0xBDu, 0x03u, 0xA6u, 0xEAu, 0x55u, 0x3Fu, 0xFFu, 0xA5u, 0xA3u, 0x6Au, 0x94u, 0x99u, 0x1Au, 0x1Eu, 0x74u, 0xCEu,
-  0xDDu, 0x41u, 0x69u, 0xEEu, 0x5Bu, 0x42u, 0xA3u, 0xD8u, 0x64u, 0xA0u, 0xC2u, 0xE5u, 0x33u, 0x1Bu, 0xD1u, 0x88u,
-  0xFFu, 0x01u, 0x32u, 0x38u, 0x2Du, 0x90u,
+  0x78u, 0xDAu, 0x6Du, 0x94u, 0x6Du, 0x4Fu, 0xE2u, 0x40u, 0x10u, 0xC7u, 0xDFu, 0xFBu, 0x29u, 0xCCu, 0xBEu, 0x02u,
+  0x83u, 0x77u, 0x05u, 0xE4u, 0xE2u, 0x99u, 0xF8u, 0x02u, 0x44u, 0x4Fu, 0x73u, 0xC8u, 0xF5u, 0xA4u, 0x41u, 0x0Du,
+  0x21u, 0x97u, 0x85u, 0x8Eu, 0x75u, 0x63u, 0xDBu, 0xC5u, 0xEDu, 0x42u, 0x24u, 0xC6u, 0xEFu, 0x7Eu, 0x33u, 0xBBu,
+  0x6Du, 0xD9u, 0x45u, 0x09u, 0x81u, 0x32u, 0xF3u, 0x9Fu, 0xD9u, 0x79u, 0xD8u, 0x1Fu, 0xFDu, 0xF0u, 0xE1u, 0x7Bu,
+  0xFBu, 0x5Bu, 0xF7u, 0x60u, 0xCCu, 0xEEu, 0xE0u, 0x29u, 0x54u, 0x72u, 0x23u, 0x62u, 0x50u, 0xECu, 0x20u, 0x62u,
+  0xFDu, 0x6Cu, 0x21u, 0x20u, 0xD7u, 0x11u, 0x64u, 0xABu, 0x7Fu, 0x9Au, 0x2Du, 0x1Bu, 0xC7u, 0x27u, 0x41u, 0xABu,
+  0xDDu, 0xE9u, 0x35u, 0xD1u, 0xF5u, 0x0Bu, 0xB8u, 0xBAu, 0x95u, 0x31u, 0xA0u, 0xFDu, 0xA2u, 0x11u, 0xB4u, 0xBAu,
+  0xCDu, 0xB3u, 0x69u, 0xD4u, 0x60u, 0x21u, 0x57u, 0x2Fu, 0xACu, 0x75u, 0x88u, 0x79u, 0x36u, 0xA0u, 0x0Au, 0xA0u,
+  0xC7u, 0x31u, 0xACu, 0xB5u, 0xE2u, 0x29u, 0x3Du, 0x0Eu, 0x95u, 0xD8u, 0x00u, 0xA3u, 0xE8u, 0x89u, 0x06u, 0x50u,
+  0x22u, 0x4Fu, 0xFAu, 0x79u, 0x92u, 0x52u, 0x8Au, 0xA2u, 0x71u, 0xDCu, 0x0Eu, 0x02u, 0x4Cu, 0x8Eu, 0x1Fu, 0xE4u,
+  0xBFu, 0xCCu, 0x13u, 0x91u, 0xC3u, 0xDDu, 0x2Au, 0x43u, 0xDFu, 0x04u, 0xD3u, 0x77u, 0x82u, 0xD2u, 0x11u, 0x49u,
+  0xF5u, 0xBAu, 0x86u, 0x31u, 0xD9u, 0x53u, 0x1Bu, 0x53u, 0x46u, 0x59u, 0xF7u, 0x9Fu, 0x58u, 0x66u, 0xA0u, 0x41u,
+  0xFDu, 0x26u, 0xC1u, 0xA8u, 0x51u, 0xB9u, 0xCAu, 0x9Cu, 0xA0u, 0x92u, 0xEDu, 0x10u, 0x52u, 0xCDu, 0xD1u, 0xF9u,
+  0xDAu, 0x38u, 0xEEu, 0x05u, 0xD5u, 0xABu, 0xB5u, 0x7Bu, 0x34u, 0x87u, 0x88u, 0x0Cu, 0x0Au, 0xCDu, 0xB3u, 0xD5u,
+  0xB8u, 0x40u, 0xE5u, 0x5Fu, 0xB4u, 0x5Cu, 0xF1u, 0x75u, 0xAAu, 0xFBu, 0x4Bu, 0x8Du, 0xF5u, 0xA3u, 0x65u, 0x81u,
+  0x96u, 0x0Bu, 0x99u, 0x6Bu, 0x25u, 0xD3u, 0xC1u, 0x56u, 0x93u, 0x65u, 0x40u, 0x16u, 0x9Eu, 0x5Fu, 0x29u, 0x9Eu,
+  0xC1u, 0x4Du, 0x4Cu, 0x46u, 0x8Au, 0x1Cu, 0xCCu, 0x4Eu, 0xE6u, 0xE8u, 0x08u, 0xF9u, 0x36u, 0x95u, 0x3Cu, 0x1Eu,
+  0xA4u, 0x72u, 0x61u, 0x8Cu, 0xA7u, 0x47u, 0x64u, 0x9Du, 0x8Au, 0x3Cu, 0x54u, 0xF0u, 0x24u, 0xDEu, 0xD0u, 0xC6u,
+  0x67u, 0xA7u, 0x73u, 0x33u, 0x15u, 0xAEu, 0x85u, 0xCCu, 0xC7u, 0x98u, 0x04u, 0x8Du, 0xFDu, 0x59u, 0xBBu, 0x43u,
+  0x56u, 0x33u, 0x35u, 0x15u, 0xF1u, 0xC4u, 0x08u, 0xDBu, 0xC1u, 0x51u, 0x25u, 0x5Du, 0x17u, 0x11u, 0xBCu, 0x69u,
+  0xABu, 0xFCu, 0x61u, 0xACu, 0xF7u, 0xCFu, 0x00u, 0xE9u, 0x64u, 0x05u, 0x10u, 0x17u, 0xE5u, 0xE0u, 0xA8u, 0xB1u,
+  0xA6u, 0x2Du, 0x63u, 0x82u, 0x0Du, 0xA5u, 0x70u, 0x2Du, 0x0Au, 0x2Du, 0xD5u, 0xD6u, 0xCEu, 0xBCu, 0x67u, 0x5Bu,
+  0x6Fu, 0xCEu, 0x6Cu, 0xF8u, 0x50u, 0xF0u, 0xE4u, 0x72u, 0x83u, 0x0Bu, 0x47u, 0xEFu, 0x3Bu, 0x76u, 0x18u, 0x83u,
+  0xC9u, 0xF1u, 0x13u, 0x5Fu, 0x4Du, 0x36u, 0xE2u, 0x0Bu, 0x48u, 0xF1u, 0x28u, 0xACu, 0x9Eu, 0x4Du, 0x68u, 0xBDu,
+  0x42u, 0x6Fu, 0xCBu, 0xD5u, 0x33u, 0x3Bu, 0x19u, 0xB6u, 0xF8u, 0x30u, 0x83u, 0x91u, 0x2Au, 0xEEu, 0x0Cu, 0x4Du,
+  0x8Au, 0x07u, 0x7Fu, 0xB1u, 0xECu, 0xD1u, 0xFFu, 0x4Du, 0xF2u, 0x29u, 0x3Cu, 0x8Bu, 0x65u, 0x0Au, 0xA1u, 0x2Cu,
+  0x04u, 0xF5u, 0x5Eu, 0x9Eu, 0x8Cu, 0x29u, 0x58u, 0x34u, 0x73u, 0x72u, 0xCDu, 0xD9u, 0x35u, 0xF0u, 0x18u, 0x6Fu,
+  0x8Cu, 0xA9u, 0xA8u, 0xDBu, 0xC3u, 0x8Au, 0x28u, 0x7Au, 0x02u, 0x79u, 0x21u, 0x95u, 0x19u, 0xBBu, 0x89u, 0x24u,
+  0x11u, 0x5Eu, 0x5Du, 0x1Au, 0x3Cu, 0xDEu, 0x41u, 0x13u, 0x50u, 0x78u, 0x8Du, 0x76u, 0xE7u, 0xD5u, 0x3Au, 0x28u,
+  0xBFu, 0xBFu, 0x19u, 0xEAu, 0xEBu, 0x95u, 0x5Du, 0x50u, 0xDEu, 0x7Bu, 0xBEu, 0x5Du, 0x49u, 0x91u, 0xEBu, 0x11u,
+  0x4Eu, 0x0Bu, 0x3Du, 0x7Eu, 0x29u, 0x76u, 0x9Cu, 0x34u, 0xACu, 0x91u, 0x4Cu, 0xACu, 0xD7u, 0x9Du, 0x1Cu, 0xFAu,
+  0x71u, 0x9Au, 0xA1u, 0x0Bu, 0x0Fu, 0x49u, 0x7Cu, 0x96u, 0xE6u, 0x67u, 0xE7u, 0x9Du, 0x00u, 0x45u, 0x15u, 0x46u,
+  0xA4u, 0x70u, 0x90u, 0x42u, 0x37u, 0x79u, 0x3Du, 0x4Cu, 0x48u, 0xB2u, 0xCFu, 0x4Du, 0xA9u, 0xABu, 0x71u, 0x21u,
+  0x8Du, 0xCBu, 0x0Eu, 0xFAu, 0x4Fu, 0x03u, 0x52u, 0x54u, 0xDCu, 0x90u, 0xC0u, 0x61u, 0xA8u, 0x8Cu, 0xDFu, 0x61u,
+  0x43u, 0x7Eu, 0x0Fu, 0xA2u, 0xFAu, 0x84u, 0x1Au, 0x1Eu, 0x7Bu, 0x86u, 0xCBu, 0x52u, 0xA9u, 0x71u, 0xB0u, 0x31u,
+  0xC7u, 0x78u, 0x14u, 0x95u, 0x1Au, 0x07u, 0x24u, 0xD2u, 0xF8u, 0x5Cu, 0x95u, 0x1Au, 0x07u, 0x2Du, 0x3Bu, 0x79u,
+  0x97u, 0x34u, 0x9Au, 0xECu, 0x1Eu, 0x69u, 0x46u, 0xF4u, 0x09u, 0x3Eu, 0x12u, 0x3Au, 0xFBu, 0xFDu, 0x62u, 0xDDu,
+  0x67u, 0xE7u, 0xEFu, 0x1Fu, 0x28u, 0xAAu, 0x41u, 0x24u, 0x89u, 0x4Bu, 0x25u, 0x0Au, 0xD8u, 0xE3u, 0xD4u, 0xFEu,
+  0x83u, 0x30u, 0xB3u, 0x8Du, 0x1Au, 0x4Fu, 0xBBu, 0x0Bu, 0x97u, 0x56u, 0x12u, 0xDFu, 0xC4u, 0xB8u, 0x25u, 0x14u,
+  0xD6u, 0xC4u, 0x9Au, 0xABu, 0xE1u, 0xE0u, 0x4Bu, 0xA2u, 0x2Au, 0x93u, 0xA5u, 0xB7u, 0x4Au, 0x54u, 0xB3u, 0x5Cu,
+  0x49u, 0x1Cu, 0x94u, 0x49u, 0xE3u, 0x93u, 0x4Du, 0xA5u, 0x07u, 0xADu, 0xC3u, 0xF2u, 0x4Du, 0x4Du, 0x78u, 0x70u,
+  0x9Bu, 0xA4u, 0x7Bu, 0xB4u, 0x57u, 0xDDu, 0xD6u, 0x37u, 0xF5u, 0xD3u, 0xB5u, 0xB5u, 0x39u, 0x19u, 0xDBu, 0x25u,
+  0xDDu, 0x63u, 0xD3u, 0xCCu, 0xE7u, 0x13u, 0xAEu, 0x14u, 0x67u, 0x8Au, 0xF9u, 0xA8u, 0x4Au, 0xD9u, 0x31u, 0x69u,
+  0x0Au, 0xF1u, 0x10u, 0xA5u, 0xADu, 0x54u, 0x70u, 0xD9u, 0xC6u, 0x7Cu, 0xD2u, 0xDCu, 0x6Cu, 0x5Fu, 0x7Fu, 0x57u,
+  0x4Du, 0x20u, 0x7Bu, 0x55u, 0x0Bu, 0x16u, 0x43u, 0xDBu, 0xE1u, 0x1Du, 0xDDu, 0x97u, 0x62u, 0x9Du, 0x81u, 0xEAu,
+  0x2Fu, 0x5Fu, 0xD8u, 0x88u, 0x6Eu, 0xD4u, 0x7Fu, 0xC3u, 0x3Eu, 0x2Du, 0x90u,
 };
 
 static uint8_t const m_provide_init_data[APX_OUT_PORT_DATA_LEN] = {
   0x14u, // AmbientTemp := 20
-  0x00u, 0x00u, 0x00u, 0x00u, // CanFrameIdBytes
+  0x00u, // GearMode := 0
+  0x00u, 0x00u, // SteeringAngle := 0
+  0x20u, 0x03u, // EngineRpm := 800
+  0x00u, 0x00u, 0x00u, 0x00u, // TorqueNm := 0
+  0x00u, 0x00u, 0x00u, 0x00u, // OdometerKm := 0
+  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // EnergyDelta := 0
+  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // TimestampNs := 0
+  0x00u, // FaultActive := false
   0x00u, // ControlByte
+  0x00u, 0x00u, 0x00u, 0x00u, // CanFrameIdBytes
+  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // PayloadBlob := {}
+  0x59u, 0x56u, 0x31u, 0x30u, 0x30u, 0x30u, 0x30u, 0x30u, // VinPrefix := "YV100000"
+  0x49u, 0x64u, 0x6Cu, 0x65u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // StationName := "Idle"
+  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // DriverTag := ""
+  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // StatusText := ""
+  0x00u,
+  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // WheelSpeeds := {0,0,0,0}
+  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // SampleHistory := {}
   0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // DiagEvent := {0,"",0,0}
+  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // VehiclePosition := {{0,0},0}
+  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // SensorFrame
+  0x00u, 0x00u, 0x00u, 0x00u,
+  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // Waypoints := {{0,0},{0,0},{0,0},{0,0}}
   0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // DiagLog := {}
   0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u,
   0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u,
   0x00u, 0x00u, 0x00u, 0x00u, 0x00u,
-  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // DriverTag := ""
-  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // EnergyDelta := 0
-  0x20u, 0x03u, // EngineRpm := 800
-  0x00u, // FaultActive := false
-  0x00u, // GearMode := 0
-  0x00u, 0x00u, 0x00u, 0x00u, // OdometerKm := 0
-  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // PayloadBlob := {}
-  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // SampleHistory := {}
-  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // SensorFrame
-  0x00u, 0x00u, 0x00u, 0x00u,
-  0x49u, 0x64u, 0x6Cu, 0x65u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // StationName := "Idle"
-  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // StatusText := ""
-  0x00u,
-  0x00u, 0x00u, // SteeringAngle := 0
-  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // TimestampNs := 0
-  0x00u, 0x00u, 0x00u, 0x00u, // TorqueNm := 0
-  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // VehiclePosition := {{0,0},0}
-  0x59u, 0x56u, 0x31u, 0x30u, 0x30u, 0x30u, 0x30u, 0x30u, // VinPrefix := "YV100000"
-  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // Waypoints := {{0,0},{0,0},{0,0},{0,0}}
-  0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, // WheelSpeeds := {0,0,0,0}
 };
 
 static uint8_t const m_require_init_data[APX_IN_PORT_DATA_LEN] = {
@@ -225,8 +224,8 @@ static apx_static_node_desc_t const m_node_desc = {
   APX_UNCOMPRESSED_DEFINITION_LEN,
   true,
   {
-    0x05u, 0x92u, 0xE8u, 0xC9u, 0xE4u, 0x02u, 0xA6u, 0xA9u, 0x7Du, 0xF4u, 0x86u, 0x41u, 0x52u, 0x99u, 0xD2u, 0x76u,
-    0xF3u, 0x28u, 0x04u, 0x4Fu, 0x72u, 0x32u, 0x59u, 0x87u, 0x6Eu, 0x2Bu, 0x3Fu, 0xECu, 0x23u, 0xDCu, 0xCBu, 0x39u,
+    0xB9u, 0x82u, 0x62u, 0x9Bu, 0xADu, 0x4Du, 0x1Eu, 0x9Bu, 0xDEu, 0xCAu, 0xB4u, 0xC7u, 0x6Bu, 0xA0u, 0x6Bu, 0xA8u,
+    0x6Fu, 0x9Eu, 0x1Bu, 0x12u, 0x00u, 0x7Bu, 0xB0u, 0xE8u, 0x7Au, 0xBFu, 0xD5u, 0x57u, 0x76u, 0x15u, 0x2Au, 0x69u,
   },
   RMF_SIGNATURE_TYPE_NONE,
   {0},
@@ -294,86 +293,6 @@ apx_port_count_t ApxNode_GetConnectionCount_RefProvider_AmbientTemp(void)
   return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_AMBIENTTEMP);
 }
 
-bool ApxNode_IsConnected_RefProvider_CanFrameIdBytes(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_CanFrameIdBytes() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_CanFrameIdBytes(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_CANFRAMEIDBYTES);
-}
-
-bool ApxNode_IsConnected_RefProvider_ControlByte(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_ControlByte() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_ControlByte(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_CONTROLBYTE);
-}
-
-bool ApxNode_IsConnected_RefProvider_DiagEvent(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_DiagEvent() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_DiagEvent(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_DIAGEVENT);
-}
-
-bool ApxNode_IsConnected_RefProvider_DiagLog(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_DiagLog() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_DiagLog(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_DIAGLOG);
-}
-
-bool ApxNode_IsConnected_RefProvider_DriverTag(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_DriverTag() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_DriverTag(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_DRIVERTAG);
-}
-
-bool ApxNode_IsConnected_RefProvider_EnergyDelta(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_EnergyDelta() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_EnergyDelta(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_ENERGYDELTA);
-}
-
-bool ApxNode_IsConnected_RefProvider_EngineRpm(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_EngineRpm() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_EngineRpm(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_ENGINERPM);
-}
-
-bool ApxNode_IsConnected_RefProvider_FaultActive(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_FaultActive() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_FaultActive(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_FAULTACTIVE);
-}
-
 bool ApxNode_IsConnected_RefProvider_GearMode(void)
 {
   return ApxNode_GetConnectionCount_RefProvider_GearMode() > 0u;
@@ -382,66 +301,6 @@ bool ApxNode_IsConnected_RefProvider_GearMode(void)
 apx_port_count_t ApxNode_GetConnectionCount_RefProvider_GearMode(void)
 {
   return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_GEARMODE);
-}
-
-bool ApxNode_IsConnected_RefProvider_OdometerKm(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_OdometerKm() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_OdometerKm(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_ODOMETERKM);
-}
-
-bool ApxNode_IsConnected_RefProvider_PayloadBlob(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_PayloadBlob() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_PayloadBlob(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_PAYLOADBLOB);
-}
-
-bool ApxNode_IsConnected_RefProvider_SampleHistory(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_SampleHistory() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_SampleHistory(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_SAMPLEHISTORY);
-}
-
-bool ApxNode_IsConnected_RefProvider_SensorFrame(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_SensorFrame() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_SensorFrame(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_SENSORFRAME);
-}
-
-bool ApxNode_IsConnected_RefProvider_StationName(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_StationName() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_StationName(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_STATIONNAME);
-}
-
-bool ApxNode_IsConnected_RefProvider_StatusText(void)
-{
-  return ApxNode_GetConnectionCount_RefProvider_StatusText() > 0u;
-}
-
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_StatusText(void)
-{
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_STATUSTEXT);
 }
 
 bool ApxNode_IsConnected_RefProvider_SteeringAngle(void)
@@ -454,14 +313,14 @@ apx_port_count_t ApxNode_GetConnectionCount_RefProvider_SteeringAngle(void)
   return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_STEERINGANGLE);
 }
 
-bool ApxNode_IsConnected_RefProvider_TimestampNs(void)
+bool ApxNode_IsConnected_RefProvider_EngineRpm(void)
 {
-  return ApxNode_GetConnectionCount_RefProvider_TimestampNs() > 0u;
+  return ApxNode_GetConnectionCount_RefProvider_EngineRpm() > 0u;
 }
 
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_TimestampNs(void)
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_EngineRpm(void)
 {
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_TIMESTAMPNS);
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_ENGINERPM);
 }
 
 bool ApxNode_IsConnected_RefProvider_TorqueNm(void)
@@ -474,14 +333,74 @@ apx_port_count_t ApxNode_GetConnectionCount_RefProvider_TorqueNm(void)
   return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_TORQUENM);
 }
 
-bool ApxNode_IsConnected_RefProvider_VehiclePosition(void)
+bool ApxNode_IsConnected_RefProvider_OdometerKm(void)
 {
-  return ApxNode_GetConnectionCount_RefProvider_VehiclePosition() > 0u;
+  return ApxNode_GetConnectionCount_RefProvider_OdometerKm() > 0u;
 }
 
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_VehiclePosition(void)
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_OdometerKm(void)
 {
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_VEHICLEPOSITION);
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_ODOMETERKM);
+}
+
+bool ApxNode_IsConnected_RefProvider_EnergyDelta(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_EnergyDelta() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_EnergyDelta(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_ENERGYDELTA);
+}
+
+bool ApxNode_IsConnected_RefProvider_TimestampNs(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_TimestampNs() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_TimestampNs(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_TIMESTAMPNS);
+}
+
+bool ApxNode_IsConnected_RefProvider_FaultActive(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_FaultActive() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_FaultActive(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_FAULTACTIVE);
+}
+
+bool ApxNode_IsConnected_RefProvider_ControlByte(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_ControlByte() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_ControlByte(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_CONTROLBYTE);
+}
+
+bool ApxNode_IsConnected_RefProvider_CanFrameIdBytes(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_CanFrameIdBytes() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_CanFrameIdBytes(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_CANFRAMEIDBYTES);
+}
+
+bool ApxNode_IsConnected_RefProvider_PayloadBlob(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_PayloadBlob() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_PayloadBlob(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_PAYLOADBLOB);
 }
 
 bool ApxNode_IsConnected_RefProvider_VinPrefix(void)
@@ -494,14 +413,34 @@ apx_port_count_t ApxNode_GetConnectionCount_RefProvider_VinPrefix(void)
   return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_VINPREFIX);
 }
 
-bool ApxNode_IsConnected_RefProvider_Waypoints(void)
+bool ApxNode_IsConnected_RefProvider_StationName(void)
 {
-  return ApxNode_GetConnectionCount_RefProvider_Waypoints() > 0u;
+  return ApxNode_GetConnectionCount_RefProvider_StationName() > 0u;
 }
 
-apx_port_count_t ApxNode_GetConnectionCount_RefProvider_Waypoints(void)
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_StationName(void)
 {
-  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_WAYPOINTS);
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_STATIONNAME);
+}
+
+bool ApxNode_IsConnected_RefProvider_DriverTag(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_DriverTag() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_DriverTag(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_DRIVERTAG);
+}
+
+bool ApxNode_IsConnected_RefProvider_StatusText(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_StatusText() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_StatusText(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_STATUSTEXT);
 }
 
 bool ApxNode_IsConnected_RefProvider_WheelSpeeds(void)
@@ -512,6 +451,66 @@ bool ApxNode_IsConnected_RefProvider_WheelSpeeds(void)
 apx_port_count_t ApxNode_GetConnectionCount_RefProvider_WheelSpeeds(void)
 {
   return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_WHEELSPEEDS);
+}
+
+bool ApxNode_IsConnected_RefProvider_SampleHistory(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_SampleHistory() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_SampleHistory(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_SAMPLEHISTORY);
+}
+
+bool ApxNode_IsConnected_RefProvider_DiagEvent(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_DiagEvent() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_DiagEvent(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_DIAGEVENT);
+}
+
+bool ApxNode_IsConnected_RefProvider_VehiclePosition(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_VehiclePosition() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_VehiclePosition(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_VEHICLEPOSITION);
+}
+
+bool ApxNode_IsConnected_RefProvider_SensorFrame(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_SensorFrame() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_SensorFrame(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_SENSORFRAME);
+}
+
+bool ApxNode_IsConnected_RefProvider_Waypoints(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_Waypoints() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_Waypoints(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_WAYPOINTS);
+}
+
+bool ApxNode_IsConnected_RefProvider_DiagLog(void)
+{
+  return ApxNode_GetConnectionCount_RefProvider_DiagLog() > 0u;
+}
+
+apx_port_count_t ApxNode_GetConnectionCount_RefProvider_DiagLog(void)
+{
+  return apx_static_node_get_provide_port_connection_count(m_node, APX_REFPROVIDER_PROVIDE_PORT_DIAGLOG);
 }
 
 bool ApxNode_IsConnected_RefProvider_ConsumerAck(void)
@@ -539,17 +538,116 @@ apx_error_t ApxNode_Write_RefProvider_AmbientTemp(AmbientTemp_t val)
   return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_AMBIENTTEMP, &buf[0], sizeof(buf));
 }
 
-apx_error_t ApxNode_Write_RefProvider_CanFrameIdBytes(uint8_t const *val)
+apx_error_t ApxNode_Write_RefProvider_GearMode(GearMode_t val)
 {
-  if (val == NULL)
-  {
-    return APX_INVALID_ARGUMENT_ERROR;
-  }
   if (m_node == NULL)
   {
     return APX_NULL_PTR_ERROR;
   }
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_CANFRAMEIDBYTES, val, (apx_size_t)CAN_FRAME_ID_BYTES_LEN);
+  if (val > GearMode_t_UPPER_LIMIT)
+  {
+    return APX_VALUE_RANGE_ERROR;
+  }
+  uint8_t buf[APX_TX_LEN_GEARMODE];
+  buf[0] = val;
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_GEARMODE, &buf[0], sizeof(buf));
+}
+
+apx_error_t ApxNode_Write_RefProvider_SteeringAngle(SteeringAngle_t val)
+{
+  if (m_node == NULL)
+  {
+    return APX_NULL_PTR_ERROR;
+  }
+  if ((val < SteeringAngle_t_LOWER_LIMIT) || (val > SteeringAngle_t_UPPER_LIMIT))
+  {
+    return APX_VALUE_RANGE_ERROR;
+  }
+  uint8_t buf[APX_TX_LEN_STEERINGANGLE];
+  cutil_pack_i16_le(&buf[0], val);
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_STEERINGANGLE, &buf[0], sizeof(buf));
+}
+
+apx_error_t ApxNode_Write_RefProvider_EngineRpm(EngineRpm_t val)
+{
+  if (m_node == NULL)
+  {
+    return APX_NULL_PTR_ERROR;
+  }
+  if (val > EngineRpm_t_UPPER_LIMIT)
+  {
+    return APX_VALUE_RANGE_ERROR;
+  }
+  uint8_t buf[APX_TX_LEN_ENGINERPM];
+  cutil_pack_u16_le(&buf[0], val);
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_ENGINERPM, &buf[0], sizeof(buf));
+}
+
+apx_error_t ApxNode_Write_RefProvider_TorqueNm(TorqueNm_t val)
+{
+  if (m_node == NULL)
+  {
+    return APX_NULL_PTR_ERROR;
+  }
+  if ((val < TorqueNm_t_LOWER_LIMIT) || (val > TorqueNm_t_UPPER_LIMIT))
+  {
+    return APX_VALUE_RANGE_ERROR;
+  }
+  uint8_t buf[APX_TX_LEN_TORQUENM];
+  cutil_pack_i32_le(&buf[0], val);
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_TORQUENM, &buf[0], sizeof(buf));
+}
+
+apx_error_t ApxNode_Write_RefProvider_OdometerKm(OdometerKm_t val)
+{
+  if (m_node == NULL)
+  {
+    return APX_NULL_PTR_ERROR;
+  }
+  if (val > OdometerKm_t_UPPER_LIMIT)
+  {
+    return APX_VALUE_RANGE_ERROR;
+  }
+  uint8_t buf[APX_TX_LEN_ODOMETERKM];
+  cutil_pack_u32_le(&buf[0], val);
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_ODOMETERKM, &buf[0], sizeof(buf));
+}
+
+apx_error_t ApxNode_Write_RefProvider_EnergyDelta(EnergyDelta_t val)
+{
+  if (m_node == NULL)
+  {
+    return APX_NULL_PTR_ERROR;
+  }
+  if ((val < EnergyDelta_t_LOWER_LIMIT) || (val > EnergyDelta_t_UPPER_LIMIT))
+  {
+    return APX_VALUE_RANGE_ERROR;
+  }
+  uint8_t buf[APX_TX_LEN_ENERGYDELTA];
+  cutil_pack_i64_le(&buf[0], val);
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_ENERGYDELTA, &buf[0], sizeof(buf));
+}
+
+apx_error_t ApxNode_Write_RefProvider_TimestampNs(TimestampNs_t val)
+{
+  if (m_node == NULL)
+  {
+    return APX_NULL_PTR_ERROR;
+  }
+  uint8_t buf[APX_TX_LEN_TIMESTAMPNS];
+  cutil_pack_u64_le(&buf[0], val);
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_TIMESTAMPNS, &buf[0], sizeof(buf));
+}
+
+apx_error_t ApxNode_Write_RefProvider_FaultActive(FaultActive_t val)
+{
+  if (m_node == NULL)
+  {
+    return APX_NULL_PTR_ERROR;
+  }
+  uint8_t buf[APX_TX_LEN_FAULTACTIVE];
+  buf[0] = val ? 1u : 0u;
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_FAULTACTIVE, &buf[0], sizeof(buf));
 }
 
 apx_error_t ApxNode_Write_RefProvider_ControlByte(ControlByte_t val)
@@ -563,7 +661,7 @@ apx_error_t ApxNode_Write_RefProvider_ControlByte(ControlByte_t val)
   return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_CONTROLBYTE, &buf[0], sizeof(buf));
 }
 
-apx_error_t ApxNode_Write_RefProvider_DiagEvent(DiagEvent_t const *val)
+apx_error_t ApxNode_Write_RefProvider_CanFrameIdBytes(uint8_t const *val)
 {
   if (val == NULL)
   {
@@ -573,17 +671,10 @@ apx_error_t ApxNode_Write_RefProvider_DiagEvent(DiagEvent_t const *val)
   {
     return APX_NULL_PTR_ERROR;
   }
-  uint8_t buf[APX_TX_LEN_DIAGEVENT];
-  apx_error_t rc = APX_NO_ERROR;
-  rc = pack_DiagEvent_t(&buf[0], sizeof(buf), val);
-  if (rc != APX_NO_ERROR)
-  {
-    return rc;
-  }
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_DIAGEVENT, &buf[0], sizeof(buf));
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_CANFRAMEIDBYTES, val, (apx_size_t)CAN_FRAME_ID_BYTES_LEN);
 }
 
-apx_error_t ApxNode_Write_RefProvider_DiagLog(DiagLog_t const *val)
+apx_error_t ApxNode_Write_RefProvider_PayloadBlob(PayloadBlob_t const *val)
 {
   if (val == NULL)
   {
@@ -593,27 +684,70 @@ apx_error_t ApxNode_Write_RefProvider_DiagLog(DiagLog_t const *val)
   {
     return APX_NULL_PTR_ERROR;
   }
-  if (val->length > DIAG_LOG_MAX_LEN)
+  if (val->length > PAYLOAD_BLOB_MAX_LEN)
   {
     return APX_VALUE_LENGTH_ERROR;
   }
-  uint8_t buf[APX_TX_LEN_DIAGLOG];
+  uint8_t buf[APX_TX_LEN_PAYLOADBLOB];
   memset(&buf[0], 0, sizeof(buf));
-  apx_error_t rc = APX_NO_ERROR;
   cutil_pack_u8(&buf[0], (uint8_t)val->length);
-  for (uint8_t i = 0u; i < val->length; ++i)
+  if (val->length > 0u)
   {
-    rc = pack_DiagEvent_t(&buf[1u + ((size_t)i * APX_WIRE_SIZE_DIAGEVENT_T)], APX_WIRE_SIZE_DIAGEVENT_T, &val->elements[i]);
-    if (rc != APX_NO_ERROR)
-    {
-      break;
-    }
+    memcpy(&buf[1], &val->data[0], val->length);
   }
-  if (rc != APX_NO_ERROR)
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_PAYLOADBLOB, &buf[0], sizeof(buf));
+}
+
+apx_error_t ApxNode_Write_RefProvider_VinPrefix(char const *val)
+{
+  if (val == NULL)
   {
-    return rc;
+    return APX_INVALID_ARGUMENT_ERROR;
   }
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_DIAGLOG, &buf[0], sizeof(buf));
+  if (m_node == NULL)
+  {
+    return APX_NULL_PTR_ERROR;
+  }
+  size_t const len = bstr_strlen(val, VIN_PREFIX_LEN + 1u);
+  if (len > VIN_PREFIX_LEN)
+  {
+    return APX_VALUE_LENGTH_ERROR;
+  }
+  uint8_t buf[APX_TX_LEN_VINPREFIX];
+  memset(&buf[0], 0, sizeof(buf));
+  if (len > 0u)
+  {
+    memcpy(&buf[0], val, len);
+  }
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_VINPREFIX, &buf[0], sizeof(buf));
+}
+
+apx_error_t ApxNode_Write_RefProvider_StationName(char const *val)
+{
+  if (val == NULL)
+  {
+    return APX_INVALID_ARGUMENT_ERROR;
+  }
+  if (m_node == NULL)
+  {
+    return APX_NULL_PTR_ERROR;
+  }
+  size_t const len = bstr_strlen(val, STATION_NAME_LEN + 1u);
+  if (len > STATION_NAME_LEN)
+  {
+    return APX_VALUE_LENGTH_ERROR;
+  }
+  if (!adt_utf8_is_valid((uint8_t const *)val, len))
+  {
+    return APX_VALUE_CONVERSION_ERROR;
+  }
+  uint8_t buf[APX_TX_LEN_STATIONNAME];
+  memset(&buf[0], 0, sizeof(buf));
+  if (len > 0u)
+  {
+    memcpy(&buf[0], val, len);
+  }
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_STATIONNAME, &buf[0], sizeof(buf));
 }
 
 apx_error_t ApxNode_Write_RefProvider_DriverTag(char const *val)
@@ -641,78 +775,7 @@ apx_error_t ApxNode_Write_RefProvider_DriverTag(char const *val)
   return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_DRIVERTAG, &buf[0], sizeof(buf));
 }
 
-apx_error_t ApxNode_Write_RefProvider_EnergyDelta(EnergyDelta_t val)
-{
-  if (m_node == NULL)
-  {
-    return APX_NULL_PTR_ERROR;
-  }
-  if ((val < EnergyDelta_t_LOWER_LIMIT) || (val > EnergyDelta_t_UPPER_LIMIT))
-  {
-    return APX_VALUE_RANGE_ERROR;
-  }
-  uint8_t buf[APX_TX_LEN_ENERGYDELTA];
-  cutil_pack_i64_le(&buf[0], val);
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_ENERGYDELTA, &buf[0], sizeof(buf));
-}
-
-apx_error_t ApxNode_Write_RefProvider_EngineRpm(EngineRpm_t val)
-{
-  if (m_node == NULL)
-  {
-    return APX_NULL_PTR_ERROR;
-  }
-  if (val > EngineRpm_t_UPPER_LIMIT)
-  {
-    return APX_VALUE_RANGE_ERROR;
-  }
-  uint8_t buf[APX_TX_LEN_ENGINERPM];
-  cutil_pack_u16_le(&buf[0], val);
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_ENGINERPM, &buf[0], sizeof(buf));
-}
-
-apx_error_t ApxNode_Write_RefProvider_FaultActive(FaultActive_t val)
-{
-  if (m_node == NULL)
-  {
-    return APX_NULL_PTR_ERROR;
-  }
-  uint8_t buf[APX_TX_LEN_FAULTACTIVE];
-  buf[0] = val ? 1u : 0u;
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_FAULTACTIVE, &buf[0], sizeof(buf));
-}
-
-apx_error_t ApxNode_Write_RefProvider_GearMode(GearMode_t val)
-{
-  if (m_node == NULL)
-  {
-    return APX_NULL_PTR_ERROR;
-  }
-  if (val > GearMode_t_UPPER_LIMIT)
-  {
-    return APX_VALUE_RANGE_ERROR;
-  }
-  uint8_t buf[APX_TX_LEN_GEARMODE];
-  buf[0] = val;
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_GEARMODE, &buf[0], sizeof(buf));
-}
-
-apx_error_t ApxNode_Write_RefProvider_OdometerKm(OdometerKm_t val)
-{
-  if (m_node == NULL)
-  {
-    return APX_NULL_PTR_ERROR;
-  }
-  if (val > OdometerKm_t_UPPER_LIMIT)
-  {
-    return APX_VALUE_RANGE_ERROR;
-  }
-  uint8_t buf[APX_TX_LEN_ODOMETERKM];
-  cutil_pack_u32_le(&buf[0], val);
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_ODOMETERKM, &buf[0], sizeof(buf));
-}
-
-apx_error_t ApxNode_Write_RefProvider_PayloadBlob(PayloadBlob_t const *val)
+apx_error_t ApxNode_Write_RefProvider_StatusText(char const *val)
 {
   if (val == NULL)
   {
@@ -722,18 +785,48 @@ apx_error_t ApxNode_Write_RefProvider_PayloadBlob(PayloadBlob_t const *val)
   {
     return APX_NULL_PTR_ERROR;
   }
-  if (val->length > PAYLOAD_BLOB_MAX_LEN)
+  size_t const len = bstr_strlen(val, STATUS_TEXT_MAX_LEN + 1u);
+  if (len > STATUS_TEXT_MAX_LEN)
   {
     return APX_VALUE_LENGTH_ERROR;
   }
-  uint8_t buf[APX_TX_LEN_PAYLOADBLOB];
-  memset(&buf[0], 0, sizeof(buf));
-  cutil_pack_u8(&buf[0], (uint8_t)val->length);
-  if (val->length > 0u)
+  if (!adt_utf8_is_valid((uint8_t const *)val, len))
   {
-    memcpy(&buf[1], &val->data[0], val->length);
+    return APX_VALUE_CONVERSION_ERROR;
   }
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_PAYLOADBLOB, &buf[0], sizeof(buf));
+  uint8_t buf[APX_TX_LEN_STATUSTEXT];
+  memset(&buf[0], 0, sizeof(buf));
+  cutil_pack_u8(&buf[0], (uint8_t)len);
+  if (len > 0u)
+  {
+    memcpy(&buf[1], val, len);
+  }
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_STATUSTEXT, &buf[0], sizeof(buf));
+}
+
+apx_error_t ApxNode_Write_RefProvider_WheelSpeeds(WheelSpeedsElem_t const *val)
+{
+  if (val == NULL)
+  {
+    return APX_INVALID_ARGUMENT_ERROR;
+  }
+  if (m_node == NULL)
+  {
+    return APX_NULL_PTR_ERROR;
+  }
+  for (size_t i = 0u; i < WHEEL_SPEEDS_LEN; ++i)
+  {
+    if (val[i] > WheelSpeedsElem_t_UPPER_LIMIT)
+    {
+      return APX_VALUE_RANGE_ERROR;
+    }
+  }
+  uint8_t buf[APX_TX_LEN_WHEELSPEEDS];
+  for (size_t i = 0u; i < WHEEL_SPEEDS_LEN; ++i)
+  {
+    cutil_pack_u16_le(&buf[i * 2u], val[i]);
+  }
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_WHEELSPEEDS, &buf[0], sizeof(buf));
 }
 
 apx_error_t ApxNode_Write_RefProvider_SampleHistory(SampleHistory_t const *val)
@@ -767,7 +860,7 @@ apx_error_t ApxNode_Write_RefProvider_SampleHistory(SampleHistory_t const *val)
   return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_SAMPLEHISTORY, &buf[0], sizeof(buf));
 }
 
-apx_error_t ApxNode_Write_RefProvider_SensorFrame(SensorFrame_t const *val)
+apx_error_t ApxNode_Write_RefProvider_DiagEvent(DiagEvent_t const *val)
 {
   if (val == NULL)
   {
@@ -777,112 +870,14 @@ apx_error_t ApxNode_Write_RefProvider_SensorFrame(SensorFrame_t const *val)
   {
     return APX_NULL_PTR_ERROR;
   }
-  uint8_t buf[APX_TX_LEN_SENSORFRAME];
+  uint8_t buf[APX_TX_LEN_DIAGEVENT];
   apx_error_t rc = APX_NO_ERROR;
-  rc = pack_SensorFrame_t(&buf[0], sizeof(buf), val);
+  rc = pack_DiagEvent_t(&buf[0], sizeof(buf), val);
   if (rc != APX_NO_ERROR)
   {
     return rc;
   }
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_SENSORFRAME, &buf[0], sizeof(buf));
-}
-
-apx_error_t ApxNode_Write_RefProvider_StationName(char const *val)
-{
-  if (val == NULL)
-  {
-    return APX_INVALID_ARGUMENT_ERROR;
-  }
-  if (m_node == NULL)
-  {
-    return APX_NULL_PTR_ERROR;
-  }
-  size_t const len = bstr_strlen(val, STATION_NAME_LEN + 1u);
-  if (len > STATION_NAME_LEN)
-  {
-    return APX_VALUE_LENGTH_ERROR;
-  }
-  if (!adt_utf8_is_valid((uint8_t const *)val, len))
-  {
-    return APX_VALUE_CONVERSION_ERROR;
-  }
-  uint8_t buf[APX_TX_LEN_STATIONNAME];
-  memset(&buf[0], 0, sizeof(buf));
-  if (len > 0u)
-  {
-    memcpy(&buf[0], val, len);
-  }
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_STATIONNAME, &buf[0], sizeof(buf));
-}
-
-apx_error_t ApxNode_Write_RefProvider_StatusText(char const *val)
-{
-  if (val == NULL)
-  {
-    return APX_INVALID_ARGUMENT_ERROR;
-  }
-  if (m_node == NULL)
-  {
-    return APX_NULL_PTR_ERROR;
-  }
-  size_t const len = bstr_strlen(val, STATUS_TEXT_MAX_LEN + 1u);
-  if (len > STATUS_TEXT_MAX_LEN)
-  {
-    return APX_VALUE_LENGTH_ERROR;
-  }
-  if (!adt_utf8_is_valid((uint8_t const *)val, len))
-  {
-    return APX_VALUE_CONVERSION_ERROR;
-  }
-  uint8_t buf[APX_TX_LEN_STATUSTEXT];
-  memset(&buf[0], 0, sizeof(buf));
-  cutil_pack_u8(&buf[0], (uint8_t)len);
-  if (len > 0u)
-  {
-    memcpy(&buf[1], val, len);
-  }
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_STATUSTEXT, &buf[0], sizeof(buf));
-}
-
-apx_error_t ApxNode_Write_RefProvider_SteeringAngle(SteeringAngle_t val)
-{
-  if (m_node == NULL)
-  {
-    return APX_NULL_PTR_ERROR;
-  }
-  if ((val < SteeringAngle_t_LOWER_LIMIT) || (val > SteeringAngle_t_UPPER_LIMIT))
-  {
-    return APX_VALUE_RANGE_ERROR;
-  }
-  uint8_t buf[APX_TX_LEN_STEERINGANGLE];
-  cutil_pack_i16_le(&buf[0], val);
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_STEERINGANGLE, &buf[0], sizeof(buf));
-}
-
-apx_error_t ApxNode_Write_RefProvider_TimestampNs(TimestampNs_t val)
-{
-  if (m_node == NULL)
-  {
-    return APX_NULL_PTR_ERROR;
-  }
-  uint8_t buf[APX_TX_LEN_TIMESTAMPNS];
-  cutil_pack_u64_le(&buf[0], val);
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_TIMESTAMPNS, &buf[0], sizeof(buf));
-}
-
-apx_error_t ApxNode_Write_RefProvider_TorqueNm(TorqueNm_t val)
-{
-  if (m_node == NULL)
-  {
-    return APX_NULL_PTR_ERROR;
-  }
-  if ((val < TorqueNm_t_LOWER_LIMIT) || (val > TorqueNm_t_UPPER_LIMIT))
-  {
-    return APX_VALUE_RANGE_ERROR;
-  }
-  uint8_t buf[APX_TX_LEN_TORQUENM];
-  cutil_pack_i32_le(&buf[0], val);
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_TORQUENM, &buf[0], sizeof(buf));
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_DIAGEVENT, &buf[0], sizeof(buf));
 }
 
 apx_error_t ApxNode_Write_RefProvider_VehiclePosition(VehiclePosition_t const *val)
@@ -905,7 +900,7 @@ apx_error_t ApxNode_Write_RefProvider_VehiclePosition(VehiclePosition_t const *v
   return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_VEHICLEPOSITION, &buf[0], sizeof(buf));
 }
 
-apx_error_t ApxNode_Write_RefProvider_VinPrefix(char const *val)
+apx_error_t ApxNode_Write_RefProvider_SensorFrame(SensorFrame_t const *val)
 {
   if (val == NULL)
   {
@@ -915,18 +910,14 @@ apx_error_t ApxNode_Write_RefProvider_VinPrefix(char const *val)
   {
     return APX_NULL_PTR_ERROR;
   }
-  size_t const len = bstr_strlen(val, VIN_PREFIX_LEN + 1u);
-  if (len > VIN_PREFIX_LEN)
+  uint8_t buf[APX_TX_LEN_SENSORFRAME];
+  apx_error_t rc = APX_NO_ERROR;
+  rc = pack_SensorFrame_t(&buf[0], sizeof(buf), val);
+  if (rc != APX_NO_ERROR)
   {
-    return APX_VALUE_LENGTH_ERROR;
+    return rc;
   }
-  uint8_t buf[APX_TX_LEN_VINPREFIX];
-  memset(&buf[0], 0, sizeof(buf));
-  if (len > 0u)
-  {
-    memcpy(&buf[0], val, len);
-  }
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_VINPREFIX, &buf[0], sizeof(buf));
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_SENSORFRAME, &buf[0], sizeof(buf));
 }
 
 apx_error_t ApxNode_Write_RefProvider_Waypoints(Coord2D_t const *val)
@@ -956,7 +947,7 @@ apx_error_t ApxNode_Write_RefProvider_Waypoints(Coord2D_t const *val)
   return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_WAYPOINTS, &buf[0], sizeof(buf));
 }
 
-apx_error_t ApxNode_Write_RefProvider_WheelSpeeds(WheelSpeedsElem_t const *val)
+apx_error_t ApxNode_Write_RefProvider_DiagLog(DiagLog_t const *val)
 {
   if (val == NULL)
   {
@@ -966,19 +957,27 @@ apx_error_t ApxNode_Write_RefProvider_WheelSpeeds(WheelSpeedsElem_t const *val)
   {
     return APX_NULL_PTR_ERROR;
   }
-  for (size_t i = 0u; i < WHEEL_SPEEDS_LEN; ++i)
+  if (val->length > DIAG_LOG_MAX_LEN)
   {
-    if (val[i] > WheelSpeedsElem_t_UPPER_LIMIT)
+    return APX_VALUE_LENGTH_ERROR;
+  }
+  uint8_t buf[APX_TX_LEN_DIAGLOG];
+  memset(&buf[0], 0, sizeof(buf));
+  apx_error_t rc = APX_NO_ERROR;
+  cutil_pack_u8(&buf[0], (uint8_t)val->length);
+  for (uint8_t i = 0u; i < val->length; ++i)
+  {
+    rc = pack_DiagEvent_t(&buf[1u + ((size_t)i * APX_WIRE_SIZE_DIAGEVENT_T)], APX_WIRE_SIZE_DIAGEVENT_T, &val->elements[i]);
+    if (rc != APX_NO_ERROR)
     {
-      return APX_VALUE_RANGE_ERROR;
+      break;
     }
   }
-  uint8_t buf[APX_TX_LEN_WHEELSPEEDS];
-  for (size_t i = 0u; i < WHEEL_SPEEDS_LEN; ++i)
+  if (rc != APX_NO_ERROR)
   {
-    cutil_pack_u16_le(&buf[i * 2u], val[i]);
+    return rc;
   }
-  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_WHEELSPEEDS, &buf[0], sizeof(buf));
+  return apx_static_node_write_provide_data(m_node, APX_TX_OFFSET_DIAGLOG, &buf[0], sizeof(buf));
 }
 
 apx_error_t ApxNode_Read_RefProvider_ConsumerAck(uint32_t *val)
@@ -1038,35 +1037,6 @@ static apx_error_t pack_DiagEvent_t(uint8_t *buf, apx_size_t size, DiagEvent_t c
   return APX_NO_ERROR;
 }
 
-static apx_error_t pack_SensorFrame_t(uint8_t *buf, apx_size_t size, SensorFrame_t const *val)
-{
-  if ((buf == NULL) || (val == NULL) || (size < APX_WIRE_SIZE_SENSORFRAME_T))
-  {
-    return APX_INVALID_ARGUMENT_ERROR;
-  }
-  memset(buf, 0, APX_WIRE_SIZE_SENSORFRAME_T);
-  memcpy(&buf[0u], &val->Header[0], SENSOR_FRAME_HEADER_LEN);
-  for (size_t i_1 = 0u; i_1 < SENSOR_FRAME_READINGS_LEN; ++i_1)
-  {
-    if ((val->Readings[i_1] < SensorFrameReadingsElem_t_LOWER_LIMIT) || (val->Readings[i_1] > SensorFrameReadingsElem_t_UPPER_LIMIT))
-    {
-      return APX_VALUE_RANGE_ERROR;
-    }
-    cutil_pack_i16_le(&buf[4u + (i_1 * 2u)], val->Readings[i_1]);
-  }
-  if (val->Payload.length > PAYLOAD_BLOB_MAX_LEN)
-  {
-    return APX_VALUE_LENGTH_ERROR;
-  }
-  cutil_pack_u8(&buf[10u], (uint8_t)val->Payload.length);
-  if (val->Payload.length > 0u)
-  {
-    memcpy(&buf[11u], &val->Payload.data[0], val->Payload.length);
-  }
-  buf[19u] = val->Seq;
-  return APX_NO_ERROR;
-}
-
 static apx_error_t pack_Coord2D_t(uint8_t *buf, apx_size_t size, Coord2D_t const *val)
 {
   if ((buf == NULL) || (val == NULL) || (size < APX_WIRE_SIZE_COORD2D_T))
@@ -1102,6 +1072,35 @@ static apx_error_t pack_VehiclePosition_t(uint8_t *buf, apx_size_t size, Vehicle
     return APX_VALUE_RANGE_ERROR;
   }
   cutil_pack_u16_le(&buf[4u], val->Heading);
+  return APX_NO_ERROR;
+}
+
+static apx_error_t pack_SensorFrame_t(uint8_t *buf, apx_size_t size, SensorFrame_t const *val)
+{
+  if ((buf == NULL) || (val == NULL) || (size < APX_WIRE_SIZE_SENSORFRAME_T))
+  {
+    return APX_INVALID_ARGUMENT_ERROR;
+  }
+  memset(buf, 0, APX_WIRE_SIZE_SENSORFRAME_T);
+  memcpy(&buf[0u], &val->Header[0], SENSOR_FRAME_HEADER_LEN);
+  for (size_t i_1 = 0u; i_1 < SENSOR_FRAME_READINGS_LEN; ++i_1)
+  {
+    if ((val->Readings[i_1] < SensorFrameReadingsElem_t_LOWER_LIMIT) || (val->Readings[i_1] > SensorFrameReadingsElem_t_UPPER_LIMIT))
+    {
+      return APX_VALUE_RANGE_ERROR;
+    }
+    cutil_pack_i16_le(&buf[4u + (i_1 * 2u)], val->Readings[i_1]);
+  }
+  if (val->Payload.length > PAYLOAD_BLOB_MAX_LEN)
+  {
+    return APX_VALUE_LENGTH_ERROR;
+  }
+  cutil_pack_u8(&buf[10u], (uint8_t)val->Payload.length);
+  if (val->Payload.length > 0u)
+  {
+    memcpy(&buf[11u], &val->Payload.data[0], val->Payload.length);
+  }
+  buf[19u] = val->Seq;
   return APX_NO_ERROR;
 }
 

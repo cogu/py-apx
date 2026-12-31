@@ -186,7 +186,7 @@ class NodeParser:
         *,
         auto_upgrade: bool = False,
         warn_stream: TextIO | None = None,
-        sort: bool = True,
+        sort: bool = False,
     ) -> apx_model.Node:
         """Parse an APX IDL document from a string into a finalized node.
 
@@ -208,7 +208,7 @@ class NodeParser:
                 notice is written when ``auto_upgrade=False``. Defaults to
                 ``sys.stderr``.
             sort: Whether to sort data types, require ports, and provide ports
-                alphabetically by name during finalization. Defaults to ``True``.
+                alphabetically by name during finalization. Defaults to ``False``.
 
         Returns:
             A finalized :class:`apx.model.Node`.
@@ -245,7 +245,7 @@ class NodeParser:
             )
         return node
 
-    def from_base_node(self, base_node: apx_base.Node, *, sort: bool = True) -> apx_model.Node:
+    def from_base_node(self, base_node: apx_base.Node, *, sort: bool = False) -> apx_model.Node:
         """Convert and finalize a builder :class:`~apx.base.Node` into a model node.
 
         Args:
@@ -253,7 +253,7 @@ class NodeParser:
                 :class:`~apx.base.DataType`, :class:`~apx.base.RequirePort`, and
                 :class:`~apx.base.ProvidePort`.
             sort: Whether to sort data types, require ports, and provide ports
-                alphabetically by name during finalization. Defaults to ``True``.
+                alphabetically by name during finalization. Defaults to ``False``.
 
         Returns:
             A finalized :class:`~apx.model.Node`.

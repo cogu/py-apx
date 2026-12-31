@@ -55,7 +55,7 @@ class TestMirrorNode(unittest.TestCase):
     """Tests for mirror_node."""
 
     def test_mirror_inverts_ports_and_preserves_types_and_attributes(self) -> None:
-        original = NodeParser().loads(SAMPLE_NODE_TEXT)
+        original = NodeParser().loads(SAMPLE_NODE_TEXT, sort=True)
         mirrored = mirror_node(original)
 
         self.assertEqual(mirrored.name, "VehicleController")
@@ -75,7 +75,7 @@ class TestMirrorNode(unittest.TestCase):
         self.assertEqual(cmd_port.queue_len, 4)
 
     def test_mirror_rename_and_double_mirror_roundtrip(self) -> None:
-        original = NodeParser().loads(SAMPLE_NODE_TEXT)
+        original = NodeParser().loads(SAMPLE_NODE_TEXT, sort=True)
         mirrored = mirror_node(original, name="VehiclePeer")
         self.assertEqual(mirrored.name, "VehiclePeer")
 

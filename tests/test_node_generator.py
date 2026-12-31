@@ -287,14 +287,14 @@ class TestNodeGeneratorLayoutAndRendering(unittest.TestCase):
         )
 
         node_h = rendered["ApxNode_DriveController.h"]
-        # Finalized ports are sorted alphabetically by direction:
+        # Declared port order is preserved by direction:
         # Provide: IsVehicleMoving (0), TorqueCmd (1)
-        # Require: AmbientTemp (0), OdometerKm (1), VehicleSpeed (2)
+        # Require: AmbientTemp (0), VehicleSpeed (1), OdometerKm (2)
         self.assertIn("#define APX_DRIVECONTROLLER_PROVIDE_PORT_ISVEHICLEMOVING ((apx_port_id_t)0u)", node_h)
         self.assertIn("#define APX_DRIVECONTROLLER_PROVIDE_PORT_TORQUECMD ((apx_port_id_t)1u)", node_h)
         self.assertIn("#define APX_DRIVECONTROLLER_REQUIRE_PORT_AMBIENTTEMP ((apx_port_id_t)0u)", node_h)
-        self.assertIn("#define APX_DRIVECONTROLLER_REQUIRE_PORT_ODOMETERKM ((apx_port_id_t)1u)", node_h)
-        self.assertIn("#define APX_DRIVECONTROLLER_REQUIRE_PORT_VEHICLESPEED ((apx_port_id_t)2u)", node_h)
+        self.assertIn("#define APX_DRIVECONTROLLER_REQUIRE_PORT_VEHICLESPEED ((apx_port_id_t)1u)", node_h)
+        self.assertIn("#define APX_DRIVECONTROLLER_REQUIRE_PORT_ODOMETERKM ((apx_port_id_t)2u)", node_h)
 
         node_c = rendered["ApxNode_DriveController.c"]
         self.assertIn("#define APX_OUT_PORT_DATA_LEN 3u", node_c)
@@ -304,9 +304,9 @@ class TestNodeGeneratorLayoutAndRendering(unittest.TestCase):
         self.assertIn("#define APX_TX_OFFSET_ISVEHICLEMOVING 0u", node_c)
         self.assertIn("#define APX_TX_OFFSET_TORQUECMD 1u", node_c)
         self.assertIn("#define APX_RX_OFFSET_AMBIENTTEMP 0u", node_c)
-        self.assertIn("#define APX_RX_OFFSET_ODOMETERKM 1u", node_c)
-        self.assertIn("#define APX_RX_OFFSET_VEHICLESPEED 5u", node_c)
-        self.assertIn("APX_RX_OFFSET_AMBIENTTEMP,\n  APX_RX_OFFSET_ODOMETERKM,\n  APX_RX_OFFSET_VEHICLESPEED,", node_c)
+        self.assertIn("#define APX_RX_OFFSET_VEHICLESPEED 1u", node_c)
+        self.assertIn("#define APX_RX_OFFSET_ODOMETERKM 3u", node_c)
+        self.assertIn("APX_RX_OFFSET_AMBIENTTEMP,\n  APX_RX_OFFSET_VEHICLESPEED,\n  APX_RX_OFFSET_ODOMETERKM,", node_c)
 
     def test_empty_node_renders_without_types_or_port_arrays(self) -> None:
         rendered = NodeGenerator().render_strings(apx.Node("EmptyNode"))
@@ -1479,7 +1479,7 @@ int main(void)
   if (ApxNode_Write_DynBytes_LargeRsp(large_in, 68001u) != APX_VALUE_LENGTH_ERROR) return 10;
   if (ApxNode_Write_DynBytes_LargeRsp(large_in, 66000u) != APX_NO_ERROR) return 11;
 
-  /* Copy out_buf -> in_buf (ports are sorted identically by name prefix: Large, Small, Uds) */
+  /* Copy out_buf -> in_buf (ports are declared in matching order: Small, Uds, Large) */
   memcpy(inst->in_buf, inst->out_buf, inst->desc->provide_data_size);
 
   /* Read back UdsRqst (2-byte LE) and verify APX_BUFFER_BOUNDARY_ERROR on short dest */
@@ -1576,7 +1576,7 @@ int main(void)
         vm_node.write_port("DiagEvent", {"Code": 1234, "Label": "Hi", "Severity": 2, "Active": True})
         vm_node.write_port("VehiclePosition", {"Coord": {"X": -250, "Y": 500}, "Heading": 1800})
         vm_node.write_port("Waypoints", [{"X": 10, "Y": -20}, {"X": 30, "Y": -40}])
-        # Ports sorted alphabetically: DiagEvent (0..13), Track (13..26), VehiclePosition (26..32), Waypoints (32..40)
+        # Ports in declared order: DiagEvent (0..13), VehiclePosition (13..19), Waypoints (19..27), Track (27..40)
         vm_snapshot = vm_node.node_data.read_out_snapshot()
         diag_off = vm_node.find_provide_port("DiagEvent")
         pos_off = vm_node.find_provide_port("VehiclePosition")

@@ -759,10 +759,11 @@ class Node:
             raise apx_base.PortAlreadyExists(port.name)
         return port
 
-    def finalize(self, sort: bool = True) -> apx_base.Result:
+    def finalize(self, sort: bool = False) -> apx_base.Result:
         """
         Finalizes the node by resolving type references, creating effective elements,
-        and deriving initial values.
+        and deriving initial values. When ``sort`` is ``True``, sorts data types,
+        require ports, and provide ports alphabetically by name.
         """
         if self.is_finalized:
             return apx_base.NO_ERROR

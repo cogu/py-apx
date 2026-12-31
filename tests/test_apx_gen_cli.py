@@ -147,6 +147,40 @@ class TestApxGenCli(unittest.TestCase):
             self.assertEqual(rc_err, 1)
             self.assertIn("apx-gen: error:", err_msg)
 
+    def test_preserves_port_order_by_default_and_sorts_with_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            apx_path = root / "OrderDemo.apx"
+            apx_path.write_text(
+                'APX/1.3\n'
+                'N"OrderDemo"\n'
+                'T"Zebra_t"C\n'
+                'T"Alpha_t"S\n'
+                'P"Yankee"T["Zebra_t"]:=0\n'
+                'P"Bravo"T["Alpha_t"]:=0\n'
+                'R"Zulu"C:=0\n'
+                'R"Alpha"S:=0\n',
+                encoding="utf-8",
+            )
+
+            default_dir = root / "default_out"
+            rc, _, err = self._run_cli([str(apx_path), "-o", str(default_dir), "--quiet"])
+            self.assertEqual(rc, 0, msg=err)
+            default_h = (default_dir / "ApxNode_OrderDemo.h").read_text(encoding="utf-8")
+            self.assertIn("#define APX_ORDERDEMO_PROVIDE_PORT_YANKEE ((apx_port_id_t)0u)", default_h)
+            self.assertIn("#define APX_ORDERDEMO_PROVIDE_PORT_BRAVO ((apx_port_id_t)1u)", default_h)
+            self.assertIn("#define APX_ORDERDEMO_REQUIRE_PORT_ZULU ((apx_port_id_t)0u)", default_h)
+            self.assertIn("#define APX_ORDERDEMO_REQUIRE_PORT_ALPHA ((apx_port_id_t)1u)", default_h)
+
+            sorted_dir = root / "sorted_out"
+            rc_s, _, err_s = self._run_cli([str(apx_path), "-o", str(sorted_dir), "--sort", "--quiet"])
+            self.assertEqual(rc_s, 0, msg=err_s)
+            sorted_h = (sorted_dir / "ApxNode_OrderDemo.h").read_text(encoding="utf-8")
+            self.assertIn("#define APX_ORDERDEMO_PROVIDE_PORT_BRAVO ((apx_port_id_t)0u)", sorted_h)
+            self.assertIn("#define APX_ORDERDEMO_PROVIDE_PORT_YANKEE ((apx_port_id_t)1u)", sorted_h)
+            self.assertIn("#define APX_ORDERDEMO_REQUIRE_PORT_ALPHA ((apx_port_id_t)0u)", sorted_h)
+            self.assertIn("#define APX_ORDERDEMO_REQUIRE_PORT_ZULU ((apx_port_id_t)1u)", sorted_h)
+
 
 if __name__ == "__main__":
     unittest.main()

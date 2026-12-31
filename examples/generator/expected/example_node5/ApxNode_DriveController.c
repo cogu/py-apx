@@ -55,8 +55,8 @@ static void on_require_port_count_written(void *arg, apx_port_id_t first_port_id
 static char const m_definition_text[] =
   "APX/1.3\n"
   "N\"DriveController\"\n"
-  "T\"AmbientTemp_t\"c(-40,125)\n"
   "T\"GearMode_t\"C(0,3):VT(\"Park\", \"Reverse\", \"Neutral\", \"Drive\")\n"
+  "T\"AmbientTemp_t\"c(-40,125)\n"
   "P\"GearMode\"T[\"GearMode_t\"]:=0\n"
   "P\"IsVehicleMoving\"b:=0\n"
   "R\"AmbientTemp\"T[\"AmbientTemp_t\"]:=20\n"

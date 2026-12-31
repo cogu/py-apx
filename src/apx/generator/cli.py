@@ -160,6 +160,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Path to PEM-encoded ECDSA P-256 private key for build-time definition signing.",
     )
     parser.add_argument(
+        "--sort",
+        action="store_true",
+        help="Sort data types and ports alphabetically by name before generating.",
+    )
+    parser.add_argument(
         "--upgrade-v12",
         action="store_true",
         help="Silently auto-upgrade compatible APX/1.2 input files to APX/1.3.",
@@ -253,7 +258,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         parsed_nodes = []
         for input_path in args.inputs:
             text = Path(input_path).read_text(encoding="utf-8")
-            parsed_nodes.append(node_parser.loads(text, auto_upgrade=args.upgrade_v12))
+            parsed_nodes.append(
+                node_parser.loads(text, auto_upgrade=args.upgrade_v12, sort=args.sort)
+            )
 
         if per_node_cbks is not None:
             results = _generate_with_per_node_callbacks(args, parsed_nodes, per_node_cbks)
