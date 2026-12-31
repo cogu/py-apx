@@ -7,6 +7,15 @@ Remaining planned features and milestones leading toward the stable `py-apx` `v0
 
 ---
 
+# Release v0.5.7 — Preserve Input Order by Default
+
+* [ ] **Preserve Input Port & Type Order by Default (`sort=False`)**:
+  * Change `apx.model.Node.finalize()`, `NodeParser.loads()`, and `NodeParser.from_base_node()` to default to `sort=False` (matching `c-apx` and `py-apx v0.4.x`) so parsing an `.apx` file or generating static C code with `apx-gen` / `NodeGenerator` preserves the declared port and type order instead of silently re-sorting alphabetically.
+  * Add an opt-in `--sort` CLI flag to `apx-gen` for users who explicitly want alphabetical sorting during code generation, while keeping explicit sorting behavior on `apx-transform` (`normalize`, `join`, `split`, `mirror`, `compact`) and `apx.import_autosar_swc`.
+  * Update affected unit tests and `examples/generator/expected` snapshots to reflect preserved input order.
+
+---
+
 # Release v0.6.0 — AUTOSAR RTE Interop, APX-ES Readiness & Stable Release
 
 * [ ] **AUTOSAR RTE Header Interop Mode in `apx.generator`**:
