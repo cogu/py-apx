@@ -4,19 +4,16 @@ py-apx
 Welcome to the documentation for **py-apx**, the official Python 3
 implementation of APX (AUTOSAR Port eXchange).
 
-APX is a framework and protocol for exchanging AUTOSAR signal data with
-non-AUTOSAR applications. The py-apx package provides tools for defining APX
-nodes and ports, parsing APX definitions, importing AUTOSAR software components,
-generating static C APX nodes for ``c-apx``, serializing signal data, and
-running live Python APX clients.
-
 Getting Started
 ---------------
 
+* New to APX? Start with :doc:`concepts` for an approachable introduction to
+  clients, servers, nodes, ``.apx`` files, and the ``.in`` / ``.out`` /
+  ``.cin`` / ``.cout`` virtual files.
 * See :doc:`installation` to install ``py-apx v0.5.x`` and its CLI tools
   (``apx-gen``, ``apx-size``, ``apx-transform``).
-* Start with :doc:`node` to learn how to create APX nodes, data types, and
-  ports programmatically.
+* See :doc:`node` to learn how to create APX nodes, data types, and ports
+  programmatically in Python.
 * See :doc:`generator` to generate static C APX nodes and integrate
   ``apx-gen`` into CMake builds.
 * See :doc:`development` for contributor setup, tests, linting, and building
@@ -33,6 +30,7 @@ Project Links
    :hidden:
    :maxdepth: 2
 
+   concepts
    installation
    node
    generator

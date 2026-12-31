@@ -2,6 +2,8 @@ Creating APX Nodes Programmatically
 ====================================
 
 APX nodes can be created directly in Python using programmatic objects and data signatures.
+If you are new to APX terminology (nodes, provide/require ports, ``.apx`` definitions, and virtual files),
+start with :doc:`concepts` first.
 
 An APX Node consists of the following components:
 

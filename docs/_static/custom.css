@@ -1,0 +1,12 @@
+/* Widen Furo's main content column from 46em while keeping responsive shrinking */
+.content {
+    width: auto;
+    flex: 1 1 auto;
+    max-width: 60em;
+}
+
+/* Give Mermaid diagrams comfortable spacing */
+.mermaid {
+    margin: 1.5rem 0;
+    text-align: center;
+}

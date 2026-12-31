@@ -17,7 +17,8 @@ exchanging AUTOSAR signal data with non-AUTOSAR applications.
 ## Documentation
 
 * **v0.5 (current development):** [py-apx.readthedocs.io](https://py-apx.readthedocs.io/en/latest/)
-  ([Installation](https://py-apx.readthedocs.io/en/latest/installation.html),
+  ([Concepts](https://py-apx.readthedocs.io/en/latest/concepts.html),
+  [Installation](https://py-apx.readthedocs.io/en/latest/installation.html),
   [Generator Guide](https://py-apx.readthedocs.io/en/latest/generator.html),
   [Development](https://py-apx.readthedocs.io/en/latest/development.html))
 * **v0.4 (legacy stable):** [py-apx.readthedocs.io/en/maintenance-0.4](https://py-apx.readthedocs.io/en/maintenance-0.4/)
