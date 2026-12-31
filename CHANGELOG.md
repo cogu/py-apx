@@ -5,6 +5,11 @@ For legacy `v0.4.x` releases, see the `maintenance/0.4` branch.
 
 ## [Unreleased]
 
+## [v0.5.7] - 2026-12-31
+
+Preserves declared port and data-type order by default across parsing, runtime, and static C code generation
+(`sort=False`), adds opt-in `apx-gen --sort`, and overhauls the README and beginner/install/developer documentation.
+
 ### Changed
 
 * **Preserve Input Port & Type Order by Default (`sort=False`)**:

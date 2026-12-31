@@ -65,7 +65,7 @@ Linux / macOS
 
    pip install "cfile @ git+https://github.com/cogu/cfile.git@v0.5.4"
    pip install "autosar @ git+https://github.com/cogu/autosar.git@v0.5.16"
-   pip install "py-apx @ git+https://github.com/cogu/py-apx.git@v0.5.6"
+   pip install "py-apx @ git+https://github.com/cogu/py-apx.git@v0.5.7"
 
 Windows (PowerShell)
 ~~~~~~~~~~~~~~~~~~~~
@@ -78,7 +78,7 @@ Windows (PowerShell)
 
    pip install "cfile @ git+https://github.com/cogu/cfile.git@v0.5.4"
    pip install "autosar @ git+https://github.com/cogu/autosar.git@v0.5.16"
-   pip install "py-apx @ git+https://github.com/cogu/py-apx.git@v0.5.6"
+   pip install "py-apx @ git+https://github.com/cogu/py-apx.git@v0.5.7"
 
 Optional ECDSA P-256 Signing Support
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
